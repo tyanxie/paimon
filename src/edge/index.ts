@@ -12,6 +12,7 @@ import {
   DEFAULTS,
   type InstanceId,
   type InstanceInfo,
+  type EdgeInstanceRegisterMessage,
 } from "../protocol/types";
 import { isLoopbackHost, nonLoopbackWarning } from "../utils/env";
 import { edgeId } from "./config";
@@ -50,6 +51,30 @@ if (!isLoopbackHost(host)) {
   log.warn(nonLoopbackWarning(host));
 }
 
+function instanceRegistration(info: InstanceInfo): EdgeInstanceRegisterMessage {
+  return {
+    type: "instance_register",
+    payload: {
+      instanceId: info.id,
+      hostname: info.hostname,
+      cwd: info.cwd,
+      model: info.model,
+      sessionId: info.sessionId,
+      sessionFile: info.sessionFile,
+      sessionCreatedAt: info.sessionCreatedAt,
+      pid: info.pid,
+      piVersion: info.piVersion,
+      runtimeInfo: info.runtimeInfo,
+      status: info.status,
+      availableModels: info.availableModels,
+      contextUsage: info.contextUsage,
+      gitBranch: info.gitBranch ?? undefined,
+      thinkingLevel: info.thinkingLevel,
+      tasks: info.tasks,
+    },
+  };
+}
+
 // 创建上游 Hub 客户端
 const upstream = new UpstreamClient({
   hubUrl,
@@ -62,25 +87,7 @@ const upstream = new UpstreamClient({
     });
     // 重连后重新上报所有本地实例
     for (const inst of edgeRegistry.getAllInstances()) {
-      upstream.send({
-        type: "instance_register",
-        payload: {
-          instanceId: inst.id,
-          hostname: inst.hostname,
-          cwd: inst.cwd,
-          model: inst.model,
-          sessionId: inst.sessionId,
-          sessionFile: inst.sessionFile,
-          sessionCreatedAt: inst.sessionCreatedAt,
-          pid: inst.pid,
-          status: inst.status,
-          availableModels: inst.availableModels,
-          contextUsage: inst.contextUsage,
-          gitBranch: inst.gitBranch ?? undefined,
-          thinkingLevel: inst.thinkingLevel,
-          tasks: inst.tasks,
-        },
-      });
+      upstream.send(instanceRegistration(inst));
     }
   },
   onDisconnected() {
@@ -108,25 +115,7 @@ edgeRegistry.setChangeCallback(
     switch (event) {
       case "registered": {
         if (!info) return;
-        upstream.send({
-          type: "instance_register",
-          payload: {
-            instanceId,
-            hostname: info.hostname,
-            cwd: info.cwd,
-            model: info.model,
-            sessionId: info.sessionId,
-            sessionFile: info.sessionFile,
-            sessionCreatedAt: info.sessionCreatedAt,
-            pid: info.pid,
-            status: info.status,
-            availableModels: info.availableModels,
-            contextUsage: info.contextUsage,
-            gitBranch: info.gitBranch ?? undefined,
-            thinkingLevel: info.thinkingLevel,
-            tasks: info.tasks,
-          },
-        });
+        upstream.send(instanceRegistration(info));
         break;
       }
       case "unregistered": {

@@ -24,6 +24,7 @@
  */
 
 import { ExtensionRunner } from "@earendil-works/pi-coding-agent";
+import { captureRuntimeRunner } from "./runtime_info";
 
 // ─── 内部状态 ─────────────────────────────────────────────────
 
@@ -57,7 +58,9 @@ export function install(): boolean {
             switchSession: actions.switchSession,
           }
         : null;
-      return orig.call(this, actions);
+      const result = orig.call(this, actions);
+      captureRuntimeRunner(this);
+      return result;
     };
 
     _patched = true;

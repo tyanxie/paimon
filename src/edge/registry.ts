@@ -14,6 +14,7 @@ import type {
   ContextUsageInfo,
   ThinkingLevel,
   Task,
+  RuntimeInfo,
 } from "../protocol/types";
 import { DEFAULTS } from "../protocol/types";
 import { edgeId } from "./config";
@@ -70,6 +71,8 @@ class EdgeRegistry {
       sessionFile?: string;
       sessionCreatedAt?: string;
       pid: number;
+      piVersion?: string;
+      runtimeInfo?: RuntimeInfo;
       availableModels?: ModelInfo[];
       contextUsage?: ContextUsageInfo;
       gitBranch?: string;
@@ -100,6 +103,8 @@ class EdgeRegistry {
       existing.info.sessionFile = payload.sessionFile;
       existing.info.sessionCreatedAt = payload.sessionCreatedAt;
       existing.info.pid = payload.pid;
+      existing.info.piVersion = payload.piVersion;
+      existing.info.runtimeInfo = payload.runtimeInfo;
       existing.info.availableModels = payload.availableModels;
       existing.info.contextUsage = payload.contextUsage;
       existing.info.gitBranch = payload.gitBranch;
@@ -132,6 +137,8 @@ class EdgeRegistry {
       sessionFile: payload.sessionFile,
       sessionCreatedAt: payload.sessionCreatedAt,
       pid: payload.pid,
+      piVersion: payload.piVersion,
+      runtimeInfo: payload.runtimeInfo,
       status: "idle",
       availableModels: payload.availableModels,
       contextUsage: payload.contextUsage,
@@ -210,11 +217,14 @@ class EdgeRegistry {
       model?: ModelInfo;
       thinkingLevel?: ThinkingLevel | null;
       tasks?: Task[];
+      runtimeInfo?: RuntimeInfo | null;
     },
   ): void {
     const record = this.instances.get(id);
     if (!record) return;
 
+    if (state.runtimeInfo !== undefined)
+      record.info.runtimeInfo = state.runtimeInfo ?? undefined;
     if (state.tasks !== undefined) record.info.tasks = state.tasks;
     if (state.status !== undefined) record.info.status = state.status;
     if (state.contextUsage !== undefined)
