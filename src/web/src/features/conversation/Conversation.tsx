@@ -1,6 +1,6 @@
 import { Brain, ChevronRight, Loader2 } from "lucide-react";
 import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { InstanceStatus } from "../../../../protocol/types";
 import { Button } from "../../components/ui/Button";
@@ -25,7 +25,8 @@ import {
 type ToolCounts = ConversationExecution["counts"];
 type BeforeToggle = (element: HTMLElement) => void;
 
-export function ConversationList({
+/** 输入区尺寸变化不影响对话数据时，保留历史列表的渲染结果 */
+export const ConversationList = memo(function ConversationList({
   items,
   conversationKey,
   status,
@@ -144,7 +145,7 @@ export function ConversationList({
       </MotionConfig>
     </LazyMotion>
   );
-}
+});
 
 function getRoundTimestamps(
   messages: SessionMessage[],

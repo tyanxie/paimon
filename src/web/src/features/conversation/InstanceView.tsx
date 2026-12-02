@@ -190,9 +190,15 @@ export function InstanceView({ onSelectInstance }: InstanceViewProps) {
   }, [instanceId, instance?.sessionId]);
 
   // ── 重新编辑 ──
-  const onReEdit = useReEdit(instanceId, entries, instance?.status, () => {
+  const handleReEditComplete = useCallback(() => {
     composerRef.current?.focus();
-  });
+  }, []);
+  const onReEdit = useReEdit(
+    instanceId,
+    entries,
+    instance?.status,
+    handleReEditComplete,
+  );
 
   // ── 滚动管理 ──
   const scrollRef = useRef<HTMLDivElement>(null);
