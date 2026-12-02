@@ -14,7 +14,7 @@ interface InstanceDetailModalProps {
   onClose: () => void;
 }
 
-function DetailRow({
+function InstanceDetailRow({
   label,
   children,
   feedback,
@@ -25,11 +25,9 @@ function DetailRow({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="grid min-w-0 gap-1.5 border-b border-[var(--separator)] py-3 last:border-b-0 sm:grid-cols-[100px_minmax(0,1fr)] sm:gap-4">
-      <dt className="text-[12px] leading-[22px] text-[var(--label-secondary)] select-none">
-        {label}
-      </dt>
-      <dd className="relative min-w-0 text-[13px] leading-[22px] text-[var(--label-primary)]">
+    <div className="instance-detail-row">
+      <dt className="instance-detail-label">{label}</dt>
+      <dd className="instance-detail-value">
         {feedback && (
           <span
             className={`absolute right-full top-[11px] mr-1 -translate-y-1/2 ${feedback === "failed" ? "text-[var(--toast-icon-error)]" : "text-[var(--toast-icon-success)]"}`}
@@ -55,6 +53,38 @@ function DetailRow({
         {children}
       </dd>
     </div>
+  );
+}
+
+function contextName(path: string, cwd: string, homedir: string): string {
+  const normalized = path.replaceAll("\\", "/");
+  for (const [base, prefix] of [
+    [cwd, ""],
+    [homedir, "~/"],
+  ]) {
+    const directory = base?.replaceAll("\\", "/").replace(/\/+$/, "");
+    if (directory && normalized.startsWith(`${directory}/`))
+      return prefix + normalized.slice(directory.length + 1);
+  }
+  return normalized.split("/").pop() || normalized;
+}
+
+function ResourceRow({ label, names }: { label: string; names: unknown }) {
+  // 实例数据包含本地缓存，入口仅接收可展示的名称
+  const values = Array.isArray(names)
+    ? names.filter((name): name is string => typeof name === "string")
+    : [];
+  if (!values.length) return null;
+  return (
+    <InstanceDetailRow label={label}>
+      <ul className="instance-resource-names">
+        {values.map((name, index) => (
+          <li key={`${name}:${index}`} className="instance-resource-name">
+            {name}
+          </li>
+        ))}
+      </ul>
+    </InstanceDetailRow>
   );
 }
 
@@ -97,7 +127,7 @@ function CopyableRow({
   }
 
   return (
-    <DetailRow label={label} feedback={feedback}>
+    <InstanceDetailRow label={label} feedback={feedback}>
       <Button
         size="inline"
         onClick={handleCopy}
@@ -111,7 +141,7 @@ function CopyableRow({
           {children ?? value}
         </span>
       </Button>
-    </DetailRow>
+    </InstanceDetailRow>
   );
 }
 
@@ -129,7 +159,7 @@ export function InstanceDetailModal({
     <ModalShell title={t("instanceDetails.title")} onClose={onClose}>
       <div className="px-5 py-3">
         <dl>
-          <DetailRow label={t("instanceDetails.status")}>
+          <InstanceDetailRow label={t("instanceDetails.status")}>
             <span className="inline-flex items-center gap-2">
               <span
                 className={`h-2 w-2 shrink-0 rounded-full ${getInstanceStatusDotClass(instance.status)}`}
@@ -137,7 +167,7 @@ export function InstanceDetailModal({
               />
               {t(getInstanceStatusKey(instance.status))}
             </span>
-          </DetailRow>
+          </InstanceDetailRow>
           <CopyableRow
             key={modelId}
             label={t("instanceDetails.model")}
@@ -150,6 +180,13 @@ export function InstanceDetailModal({
               {modelId}
             </span>
           </CopyableRow>
+          {instance.piVersion && (
+            <CopyableRow
+              label={t("instanceDetails.piVersion")}
+              value={instance.piVersion}
+              mono
+            />
+          )}
           <CopyableRow
             label={t("instanceDetails.hostname")}
             value={instance.hostname}
@@ -181,12 +218,30 @@ export function InstanceDetailModal({
             />
           )}
           {createdAt && (
-            <DetailRow label={t("instanceDetails.createdAt")}>
+            <InstanceDetailRow label={t("instanceDetails.createdAt")}>
               <time dateTime={instance.sessionCreatedAt}>
                 {createdAt.toLocaleString(i18n.resolvedLanguage)}
               </time>
-            </DetailRow>
+            </InstanceDetailRow>
           )}
+          <ResourceRow
+            label={t("instanceDetails.contextFiles")}
+            names={instance.runtimeInfo?.contextFiles?.map((path) =>
+              contextName(path, instance.cwd, instance.homedir),
+            )}
+          />
+          <ResourceRow
+            label={t("instanceDetails.tools")}
+            names={instance.runtimeInfo?.tools}
+          />
+          <ResourceRow
+            label={t("instanceDetails.extensions")}
+            names={instance.runtimeInfo?.extensions}
+          />
+          <ResourceRow
+            label={t("instanceDetails.skills")}
+            names={instance.runtimeInfo?.skills}
+          />
         </dl>
       </div>
     </ModalShell>

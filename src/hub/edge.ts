@@ -14,6 +14,7 @@ import type {
   ContextUsageInfo,
   ThinkingLevel,
   Task,
+  RuntimeInfo,
   EdgeInfo,
   BrowseEntry,
   BrowseResult,
@@ -199,6 +200,8 @@ class HubEdgeRegistry {
       sessionFile?: string;
       sessionCreatedAt?: string;
       pid: number;
+      piVersion?: string;
+      runtimeInfo?: RuntimeInfo;
       status?: InstanceStatus;
       availableModels?: ModelInfo[];
       contextUsage?: ContextUsageInfo;
@@ -222,6 +225,8 @@ class HubEdgeRegistry {
       existing.info.sessionFile = payload.sessionFile;
       existing.info.sessionCreatedAt = payload.sessionCreatedAt;
       existing.info.pid = payload.pid;
+      existing.info.piVersion = payload.piVersion;
+      existing.info.runtimeInfo = payload.runtimeInfo;
       existing.info.status = payload.status ?? existing.info.status;
       existing.info.availableModels = payload.availableModels;
       existing.info.contextUsage = payload.contextUsage;
@@ -254,6 +259,8 @@ class HubEdgeRegistry {
       sessionFile: payload.sessionFile,
       sessionCreatedAt: payload.sessionCreatedAt,
       pid: payload.pid,
+      piVersion: payload.piVersion,
+      runtimeInfo: payload.runtimeInfo,
       status: payload.status ?? "idle",
       availableModels: payload.availableModels,
       contextUsage: payload.contextUsage,
@@ -303,11 +310,14 @@ class HubEdgeRegistry {
       model?: ModelInfo;
       thinkingLevel?: ThinkingLevel | null;
       tasks?: Task[];
+      runtimeInfo?: RuntimeInfo | null;
     },
   ): void {
     const record = this.instances.get(instanceId);
     if (!record) return;
 
+    if (state.runtimeInfo !== undefined)
+      record.info.runtimeInfo = state.runtimeInfo ?? undefined;
     if (state.tasks !== undefined) record.info.tasks = state.tasks;
     if (state.status !== undefined) record.info.status = state.status;
     if (state.contextUsage !== undefined)

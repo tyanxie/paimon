@@ -193,6 +193,11 @@ const en: LocaleResource = {
     createdAt: "Created",
     copyValue: "Copy {{label}}",
     copyFailed: "Copy failed",
+    piVersion: "Pi version",
+    contextFiles: "Context",
+    tools: "Tools",
+    extensions: "Extensions",
+    skills: "Skills",
   },
 
   // ─── Compact Modal ───

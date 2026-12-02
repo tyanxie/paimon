@@ -7,6 +7,8 @@ import type {
   ExtensionContext,
   SessionShutdownEvent,
 } from "@earendil-works/pi-coding-agent";
+import { VERSION } from "@earendil-works/pi-coding-agent";
+import { collectRuntimeInfo } from "./runtime_info";
 import type { TextContent, ImageContent } from "@earendil-works/pi-ai";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import { DEFAULTS } from "../../protocol/types";
@@ -19,6 +21,7 @@ import type {
   ModelInfo,
   SettledOutcome,
   ThinkingLevel,
+  RuntimeInfo,
 } from "../../protocol/types";
 import { HubClient } from "./client";
 import { serializeEvent, FORWARDED_EVENTS } from "./serializer";
@@ -42,6 +45,8 @@ export default function (pi: ExtensionAPI) {
   let latestRunOutcome: SettledOutcome = "completed";
   // 保存最新的 ctx 引用，用于响应 get_history
   let currentCtx: ExtensionContext | null = null;
+  let runtimeInfo: RuntimeInfo | undefined;
+  let runtimeTimer: ReturnType<typeof setInterval> | null = null;
 
   // 安装 session 控制 patch（截获 newSession/switchSession 函数引用）
   sessionControlPatch.install();
@@ -52,36 +57,7 @@ export default function (pi: ExtensionAPI) {
   const client = new HubClient({
     port,
     onConnected() {
-      // 连接成功后发送注册信息（优先用已缓存的 ctx）
-      const ctx = currentCtx;
-      client.send({
-        type: "register",
-        payload: {
-          hostname: currentHostname,
-          cwd: ctx?.cwd ?? process.cwd(),
-          model: ctx?.model
-            ? {
-                provider: ctx.model.provider,
-                id: ctx.model.id,
-                name: ctx.model.name,
-              }
-            : { provider: "unknown", id: "unknown" },
-          sessionId: ctx?.sessionManager?.getSessionId?.() ?? undefined,
-          sessionFile: ctx?.sessionManager?.getSessionFile?.() ?? undefined,
-          sessionCreatedAt: ctx?.sessionManager.getHeader()?.timestamp,
-          pid: process.pid,
-          availableModels: ctx ? getAvailableModels(ctx) : undefined,
-          contextUsage: ctx ? getContextUsageInfo(ctx) : undefined,
-          gitBranch: ctx
-            ? (getGitBranch(ctx.cwd ?? process.cwd()) ?? undefined)
-            : undefined,
-          thinkingLevel: ctx?.model?.reasoning
-            ? (pi.getThinkingLevel() as ThinkingLevel)
-            : undefined,
-          spawnToken: SPAWN_TOKEN,
-          tasks: taskTracker.getTasks(),
-        },
-      });
+      sendRegistration();
       // settlement 事件不重放，仅恢复实例当前状态
       client.send({ type: "state", payload: { status: currentStatus } });
     },
@@ -104,6 +80,50 @@ export default function (pi: ExtensionAPI) {
   const taskTracker = registerTaskTool(pi, () => {
     sendState({ tasks: taskTracker.getTasks() });
   });
+
+  function refreshRuntimeInfo(notify = true): void {
+    if (!currentCtx) return;
+    const next = collectRuntimeInfo(
+      pi,
+      currentCtx.sessionManager.getSessionId(),
+    );
+    const changed = JSON.stringify(next) !== JSON.stringify(runtimeInfo);
+    runtimeInfo = next;
+    if (notify && changed) sendState({ runtimeInfo: next });
+  }
+
+  function sendRegistration(): void {
+    const ctx = currentCtx;
+    refreshRuntimeInfo(false);
+    client.send({
+      type: "register",
+      payload: {
+        hostname: currentHostname,
+        cwd: ctx?.cwd ?? process.cwd(),
+        model: ctx?.model
+          ? {
+              provider: ctx.model.provider,
+              id: ctx.model.id,
+              name: ctx.model.name,
+            }
+          : { provider: "unknown", id: "unknown" },
+        sessionId: ctx?.sessionManager.getSessionId(),
+        sessionFile: ctx?.sessionManager.getSessionFile(),
+        sessionCreatedAt: ctx?.sessionManager.getHeader()?.timestamp,
+        pid: process.pid,
+        piVersion: VERSION,
+        runtimeInfo,
+        availableModels: ctx ? getAvailableModels(ctx) : undefined,
+        contextUsage: ctx ? getContextUsageInfo(ctx) : undefined,
+        gitBranch: ctx ? (getGitBranch(ctx.cwd) ?? undefined) : undefined,
+        thinkingLevel: ctx?.model?.reasoning
+          ? (pi.getThinkingLevel() as ThinkingLevel)
+          : undefined,
+        spawnToken: SPAWN_TOKEN,
+        tasks: taskTracker.getTasks(),
+      },
+    });
+  }
 
   // 启动连接
   client.connect();
@@ -136,29 +156,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("agent_start", async (_event, ctx) => {
     currentCtx = ctx;
     latestRunOutcome = "completed";
-    if (ctx.model) {
-      client.send({
-        type: "register",
-        payload: {
-          hostname: currentHostname,
-          cwd: ctx.cwd,
-          model: {
-            provider: ctx.model.provider,
-            id: ctx.model.id,
-            name: ctx.model.name,
-          },
-          sessionId: ctx.sessionManager.getSessionId() ?? undefined,
-          sessionFile: ctx.sessionManager.getSessionFile() ?? undefined,
-          sessionCreatedAt: ctx.sessionManager.getHeader()?.timestamp,
-          pid: process.pid,
-          tasks: taskTracker.getTasks(),
-          availableModels: getAvailableModels(ctx),
-          thinkingLevel: ctx.model.reasoning
-            ? (pi.getThinkingLevel() as ThinkingLevel)
-            : undefined,
-        },
-      });
-    }
+    sendRegistration();
     sendState({ status: "streaming" });
   });
 
@@ -279,36 +277,21 @@ export default function (pi: ExtensionAPI) {
   // session_start 时发送更精确的注册信息 + 更新 ctx
   pi.on("session_start", async (_event, ctx) => {
     currentCtx = ctx;
-    if (client.connected && ctx.model) {
-      client.send({
-        type: "register",
-        payload: {
-          hostname: currentHostname,
-          cwd: ctx.cwd,
-          model: {
-            provider: ctx.model.provider,
-            id: ctx.model.id,
-            name: ctx.model.name,
-          },
-          sessionId: ctx.sessionManager.getSessionId() ?? undefined,
-          sessionFile: ctx.sessionManager.getSessionFile() ?? undefined,
-          sessionCreatedAt: ctx.sessionManager.getHeader()?.timestamp,
-          pid: process.pid,
-          tasks: taskTracker.getTasks(),
-          availableModels: getAvailableModels(ctx),
-          contextUsage: getContextUsageInfo(ctx),
-          gitBranch: getGitBranch(ctx.cwd) ?? undefined,
-          thinkingLevel: ctx.model.reasoning
-            ? (pi.getThinkingLevel() as ThinkingLevel)
-            : undefined,
-        },
-      });
-    }
+    runtimeInfo = undefined;
+    sendRegistration();
+    // Pi 在 session_start 后继续加载动态资源；短周期只推送实际变化的快照
+    if (runtimeTimer) clearInterval(runtimeTimer);
+    runtimeTimer = setInterval(() => refreshRuntimeInfo(), 1000);
   });
 
   // 清理
   pi.on("session_shutdown", async (event: SessionShutdownEvent) => {
+    if (event.reason !== "quit") sendState({ runtimeInfo: null });
     sessionControlPatch.clear();
+    if (runtimeTimer) clearInterval(runtimeTimer);
+    runtimeTimer = null;
+    currentCtx = null;
+    runtimeInfo = undefined;
     clearInterval(heartbeatInterval);
     // 如果shutdown原因是进程退出，则主动通知hub进程退出
     if (client.connected && event.reason === "quit") {

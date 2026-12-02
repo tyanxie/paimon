@@ -1,3 +1,53 @@
+.instance-detail-row {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding-block: 12px;
+  border-bottom: 0.5px solid var(--separator);
+}
+
+.instance-detail-row:last-child {
+  border-bottom: 0;
+}
+
+.instance-detail-label {
+  color: var(--label-secondary);
+  font-size: 12px;
+  line-height: 22px;
+  user-select: none;
+}
+
+.instance-detail-value {
+  position: relative;
+  min-width: 0;
+  color: var(--label-primary);
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.instance-resource-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.instance-resource-name {
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+  background: var(--fill-tertiary);
+  font-size: 12px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .instance-detail-row {
+    grid-template-columns: 100px minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
 .instance-create-modal {
   container: instance-create / size;
 }

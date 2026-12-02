@@ -186,6 +186,11 @@ const zhCN = {
     createdAt: "创建时间",
     copyValue: "复制{{label}}",
     copyFailed: "复制失败",
+    piVersion: "Pi 版本",
+    contextFiles: "上下文",
+    tools: "工具",
+    extensions: "扩展",
+    skills: "技能",
   },
 
   // ─── 压缩弹窗 ───

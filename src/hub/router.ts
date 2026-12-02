@@ -62,6 +62,8 @@ export function handleEdgeMessage(
         sessionFile: msg.payload.sessionFile,
         sessionCreatedAt: msg.payload.sessionCreatedAt,
         pid: msg.payload.pid,
+        piVersion: msg.payload.piVersion,
+        runtimeInfo: msg.payload.runtimeInfo,
         status: msg.payload.status,
         availableModels: msg.payload.availableModels,
         contextUsage: msg.payload.contextUsage,

@@ -60,6 +60,14 @@ export interface Task {
   status: TaskStatus;
 }
 
+/** 整体替换的资源快照；保留 Context 路径，其余仅包含展示名称 */
+export interface RuntimeInfo {
+  contextFiles?: string[];
+  tools?: string[];
+  extensions?: string[];
+  skills?: string[];
+}
+
 /** pi 实例信息 */
 export interface InstanceInfo {
   id: InstanceId;
@@ -81,6 +89,9 @@ export interface InstanceInfo {
   sessionCreatedAt?: string;
   /** pi 进程 PID */
   pid: number;
+  /** 实际运行的 Pi 版本，旧 Extension 可能未上报 */
+  piVersion?: string;
+  runtimeInfo?: RuntimeInfo;
   /** 实例状态 */
   status: InstanceStatus;
   /** 上下文使用情况 */
@@ -167,6 +178,8 @@ export interface ExtRegisterMessage {
     /** 当前 session 创建时间（ISO） */
     sessionCreatedAt?: string;
     pid: number;
+    piVersion?: string;
+    runtimeInfo?: RuntimeInfo;
     /** 可用模型列表 */
     availableModels?: ModelInfo[];
     /** 上下文用量 */
@@ -246,6 +259,8 @@ export interface ExtStateMessage {
     thinkingLevel?: ThinkingLevel | null;
     /** 不传表示保留当前计划，空数组表示清空 */
     tasks?: Task[];
+    /** 不传表示保留，null 表示清除，对象整体替换 */
+    runtimeInfo?: RuntimeInfo | null;
   };
 }
 
@@ -629,6 +644,8 @@ export interface EdgeInstanceRegisterMessage {
     /** 当前 session 创建时间（ISO） */
     sessionCreatedAt?: string;
     pid: number;
+    piVersion?: string;
+    runtimeInfo?: RuntimeInfo;
     status?: InstanceStatus;
     availableModels?: ModelInfo[];
     contextUsage?: ContextUsageInfo;
@@ -662,6 +679,7 @@ export interface EdgeInstanceStateMessage {
     model?: ModelInfo;
     thinkingLevel?: ThinkingLevel | null;
     tasks?: Task[];
+    runtimeInfo?: RuntimeInfo | null;
   };
 }
 
