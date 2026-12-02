@@ -6,6 +6,7 @@ import type { Root } from "mdast";
 import {
   createContext,
   isValidElement,
+  memo,
   useCallback,
   useContext,
   useMemo,
@@ -354,8 +355,8 @@ const sanitizeSchema: SanitizeSchema = {
   },
 };
 
-/** Markdown 渲染入口 */
-export function MarkdownRenderer({
+/** 内容与流式状态不变时跳过解析，避免父级布局更新重复处理历史正文 */
+export const MarkdownRenderer = memo(function MarkdownRenderer({
   content,
   streaming = false,
 }: {
@@ -387,4 +388,4 @@ export function MarkdownRenderer({
       </div>
     </StreamingContext.Provider>
   );
-}
+});

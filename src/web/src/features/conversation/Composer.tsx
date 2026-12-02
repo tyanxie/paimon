@@ -94,6 +94,12 @@ export function Composer({
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const [showCompactModal, setShowCompactModal] = useState(false);
+  const handleAttachImages = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+  const handleOpenCompact = useCallback(() => {
+    setShowCompactModal(true);
+  }, []);
 
   // 从 instance 对象中取需要的字段
   const instanceStatus = instance?.status;
@@ -288,8 +294,8 @@ export function Composer({
             compactDisabled={compactDisabled}
             onSetModel={onSetModel}
             onSetThinkingLevel={onSetThinkingLevel}
-            onAttachImages={() => fileInputRef.current?.click()}
-            onOpenCompact={() => setShowCompactModal(true)}
+            onAttachImages={handleAttachImages}
+            onOpenCompact={handleOpenCompact}
           />
           <div className="composer-actions flex shrink-0 items-center gap-2">
             <span
