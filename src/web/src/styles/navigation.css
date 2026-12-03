@@ -122,6 +122,38 @@
   margin-top: 6px;
 }
 
+.instance-meta {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+  color: var(--label-secondary);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.instance-directory,
+.instance-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instance-directory {
+  flex: 0 1 auto;
+  max-width: 55%;
+}
+
+.instance-model {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.instance-meta-separator {
+  flex-shrink: 0;
+}
+
 .instance-progress-track {
   width: 100%;
 }

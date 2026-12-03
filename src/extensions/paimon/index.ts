@@ -108,6 +108,7 @@ export default function (pi: ExtensionAPI) {
             }
           : { provider: "unknown", id: "unknown" },
         sessionId: ctx?.sessionManager.getSessionId(),
+        sessionName: ctx?.sessionManager.getSessionName(),
         sessionFile: ctx?.sessionManager.getSessionFile(),
         sessionCreatedAt: ctx?.sessionManager.getHeader()?.timestamp,
         pid: process.pid,
@@ -282,6 +283,11 @@ export default function (pi: ExtensionAPI) {
     // Pi 在 session_start 后继续加载动态资源；短周期只推送实际变化的快照
     if (runtimeTimer) clearInterval(runtimeTimer);
     runtimeTimer = setInterval(() => refreshRuntimeInfo(), 1000);
+  });
+
+  pi.on("session_info_changed", (event, ctx) => {
+    currentCtx = ctx;
+    sendState({ sessionName: event.name ?? null });
   });
 
   // 清理
