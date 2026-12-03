@@ -59,6 +59,7 @@ export function handleEdgeMessage(
         cwd: msg.payload.cwd,
         model: msg.payload.model,
         sessionId: msg.payload.sessionId,
+        sessionName: msg.payload.sessionName,
         sessionFile: msg.payload.sessionFile,
         sessionCreatedAt: msg.payload.sessionCreatedAt,
         pid: msg.payload.pid,

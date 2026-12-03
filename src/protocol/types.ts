@@ -83,6 +83,8 @@ export interface InstanceInfo {
   model: ModelInfo;
   /** 当前 session ID（来自 pi sessionManager） */
   sessionId?: string;
+  /** 当前 session 的明确名称，未命名时不存在 */
+  sessionName?: string;
   /** 当前 session 文件路径 */
   sessionFile?: string;
   /** 当前 session 创建时间（ISO） */
@@ -174,6 +176,7 @@ export interface ExtRegisterMessage {
     model: ModelInfo;
     /** 当前 session ID（来自 pi sessionManager） */
     sessionId?: string;
+    sessionName?: string;
     sessionFile?: string;
     /** 当前 session 创建时间（ISO） */
     sessionCreatedAt?: string;
@@ -246,6 +249,8 @@ export interface ExtEventMessage {
 export interface ExtStateMessage {
   type: "state";
   payload: {
+    /** 不传表示保留，null 表示清除名称 */
+    sessionName?: string | null;
     status?: InstanceStatus;
     /** agent 完全结束时携带的本次结果，仅随状态更新传递 */
     settledOutcome?: SettledOutcome;
@@ -640,6 +645,7 @@ export interface EdgeInstanceRegisterMessage {
     cwd: string;
     model: ModelInfo;
     sessionId?: string;
+    sessionName?: string;
     sessionFile?: string;
     /** 当前 session 创建时间（ISO） */
     sessionCreatedAt?: string;
@@ -671,6 +677,7 @@ export interface EdgeInstanceStateMessage {
   type: "instance_state";
   payload: {
     instanceId: InstanceId;
+    sessionName?: string | null;
     status?: InstanceStatus;
     /** agent 完全结束时携带的本次结果，仅随状态更新传递 */
     settledOutcome?: SettledOutcome;

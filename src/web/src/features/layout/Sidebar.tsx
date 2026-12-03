@@ -258,8 +258,17 @@ export function Sidebar({
                 >
                   {groupInstances.map((instance) => {
                     const name =
+                      instance.sessionName ||
                       instance.cwd.split("/").filter(Boolean).pop() ||
                       instance.cwd;
+                    const directory =
+                      instance.cwd === instance.homedir
+                        ? "~"
+                        : instance.cwd.split("/").filter(Boolean).pop() ||
+                          instance.cwd;
+                    const model =
+                      instance.model.name ||
+                      `${instance.model.provider}/${instance.model.id}`;
                     const statusKey = getInstanceStatusKey(instance.status);
                     const percent = instance.contextUsage?.percent;
                     return (
@@ -272,7 +281,11 @@ export function Sidebar({
                         <button
                           type="button"
                           data-instance-select
-                          title={instance.cwd}
+                          title={
+                            instance.sessionName
+                              ? `${instance.sessionName}\n${instance.cwd}`
+                              : instance.cwd
+                          }
                           aria-current={
                             selectedId === instance.id ? "page" : undefined
                           }
@@ -289,9 +302,28 @@ export function Sidebar({
                               {name}
                             </div>
                             <span className="sr-only">{t(statusKey)}</span>
-                            <div className="mt-0.5 truncate text-[11px] leading-[14px] text-[var(--label-secondary)]">
-                              {instance.model.name ||
-                                `${instance.model.provider}/${instance.model.id}`}
+                            <div
+                              className="instance-meta"
+                              title={
+                                instance.sessionName
+                                  ? `${instance.cwd}\n${model}`
+                                  : model
+                              }
+                            >
+                              {instance.sessionName && (
+                                <>
+                                  <span className="instance-directory">
+                                    {directory}
+                                  </span>
+                                  <span
+                                    className="instance-meta-separator"
+                                    aria-hidden="true"
+                                  >
+                                    ·
+                                  </span>
+                                </>
+                              )}
+                              <span className="instance-model">{model}</span>
                             </div>
                             {percent != null && percent > 0 && (
                               <div

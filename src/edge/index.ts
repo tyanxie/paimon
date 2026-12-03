@@ -60,6 +60,7 @@ function instanceRegistration(info: InstanceInfo): EdgeInstanceRegisterMessage {
       cwd: info.cwd,
       model: info.model,
       sessionId: info.sessionId,
+      sessionName: info.sessionName,
       sessionFile: info.sessionFile,
       sessionCreatedAt: info.sessionCreatedAt,
       pid: info.pid,

@@ -68,6 +68,7 @@ class EdgeRegistry {
       cwd: string;
       model: ModelInfo;
       sessionId?: string;
+      sessionName?: string;
       sessionFile?: string;
       sessionCreatedAt?: string;
       pid: number;
@@ -100,6 +101,7 @@ class EdgeRegistry {
       existing.info.homedir = homedir();
       existing.info.model = payload.model;
       existing.info.sessionId = payload.sessionId;
+      existing.info.sessionName = payload.sessionName;
       existing.info.sessionFile = payload.sessionFile;
       existing.info.sessionCreatedAt = payload.sessionCreatedAt;
       existing.info.pid = payload.pid;
@@ -134,6 +136,7 @@ class EdgeRegistry {
       homedir: homedir(),
       model: payload.model,
       sessionId: payload.sessionId,
+      sessionName: payload.sessionName,
       sessionFile: payload.sessionFile,
       sessionCreatedAt: payload.sessionCreatedAt,
       pid: payload.pid,
@@ -211,6 +214,7 @@ class EdgeRegistry {
   updateState(
     id: InstanceId,
     state: {
+      sessionName?: string | null;
       status?: InstanceStatus;
       contextUsage?: ContextUsageInfo;
       gitBranch?: string | null;
@@ -223,6 +227,8 @@ class EdgeRegistry {
     const record = this.instances.get(id);
     if (!record) return;
 
+    if (state.sessionName !== undefined)
+      record.info.sessionName = state.sessionName ?? undefined;
     if (state.runtimeInfo !== undefined)
       record.info.runtimeInfo = state.runtimeInfo ?? undefined;
     if (state.tasks !== undefined) record.info.tasks = state.tasks;

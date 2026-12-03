@@ -304,7 +304,11 @@ export function InstanceView({ onSelectInstance }: InstanceViewProps) {
   };
 
   // ── 渲染 ──
-  const title = instance?.cwd.split("/").pop() || instance?.cwd || "";
+  const title =
+    instance?.sessionName ||
+    instance?.cwd.split("/").pop() ||
+    instance?.cwd ||
+    "";
 
   const instanceHeaderProps = {
     title,
