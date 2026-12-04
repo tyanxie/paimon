@@ -245,7 +245,7 @@ const components: Components = {
   // 表格
   table({ children }) {
     return (
-      <div className="content-block overflow-x-auto">
+      <div className="content-block content-block-table">
         <table className="w-full text-[13px]">{children}</table>
       </div>
     );

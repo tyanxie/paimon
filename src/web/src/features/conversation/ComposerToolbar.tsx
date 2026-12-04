@@ -2,7 +2,10 @@ import type { InstanceInfo, ThinkingLevel } from "@protocol/types";
 import { Brain, ChevronRight, Cpu, ImagePlus, Minimize2 } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { AdaptiveToolbar, type AdaptiveToolbarItem } from "../../components/ui/AdaptiveToolbar";
+import {
+  AdaptiveToolbar,
+  type AdaptiveToolbarItem,
+} from "../../components/ui/AdaptiveToolbar";
 import { Button } from "../../components/ui/Button";
 import { MenuItem } from "../../components/ui/MenuItem";
 import { ModelOptions, ModelSelector } from "./ModelSelector";
@@ -18,7 +21,15 @@ interface ComposerToolbarProps {
   onOpenCompact: () => void;
 }
 
-export function ComposerToolbar({ instance, showCompactButton, compactDisabled, onSetModel, onSetThinkingLevel, onAttachImages, onOpenCompact }: ComposerToolbarProps) {
+export function ComposerToolbar({
+  instance,
+  showCompactButton,
+  compactDisabled,
+  onSetModel,
+  onSetThinkingLevel,
+  onAttachImages,
+  onOpenCompact,
+}: ComposerToolbarProps) {
   const { t } = useTranslation();
   const contextUsage = instance?.contextUsage;
   const instanceModel = instance?.model;
@@ -59,7 +70,7 @@ export function ComposerToolbar({ instance, showCompactButton, compactDisabled, 
         ),
         menu: (close) => (
           <MenuItem
-            onClick={() => {
+            onAction={() => {
               close();
               onAttachImages();
             }}
@@ -90,7 +101,7 @@ export function ComposerToolbar({ instance, showCompactButton, compactDisabled, 
         menu: (_close, showPage) => (
           <MenuItem
             disabled={!instanceModel || !availableModels?.length}
-            onClick={() => showPage("model")}
+            onAction={() => showPage("model")}
           >
             <Cpu size={16} aria-hidden="true" />
             <span className="min-w-0 flex-1">
@@ -131,7 +142,7 @@ export function ComposerToolbar({ instance, showCompactButton, compactDisabled, 
         menu: (_close, showPage) => (
           <MenuItem
             disabled={thinkingLevel == null}
-            onClick={() => showPage("thinking")}
+            onAction={() => showPage("thinking")}
           >
             <Brain size={16} aria-hidden="true" />
             <span className="flex-1">{t("composer.thinkingLabel")}</span>
@@ -176,7 +187,7 @@ export function ComposerToolbar({ instance, showCompactButton, compactDisabled, 
           <MenuItem
             disabled={!canCompact}
             title={compactDescription}
-            onClick={() => {
+            onAction={() => {
               close();
               onOpenCompact();
             }}

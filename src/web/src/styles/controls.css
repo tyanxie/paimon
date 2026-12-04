@@ -42,9 +42,11 @@
       opacity 150ms ease,
       transform 150ms ease;
   }
-  .ui-button:hover:not(:disabled) {
-    background: var(--fill-tertiary);
-    color: var(--label-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .ui-button:hover:not(:disabled) {
+      background: var(--fill-tertiary);
+      color: var(--label-primary);
+    }
   }
   .ui-button:active:not(:disabled) {
     transform: scale(0.97);
@@ -63,23 +65,29 @@
     background: var(--color-accent);
     color: white;
   }
-  .ui-button--primary:hover:not(:disabled) {
-    background: var(--color-accent);
-    color: white;
-    opacity: 0.9;
+  @media (hover: hover) and (pointer: fine) {
+    .ui-button--primary:hover:not(:disabled) {
+      background: var(--color-accent);
+      color: white;
+      opacity: 0.9;
+    }
   }
   .ui-button--secondary {
     background: var(--fill-secondary);
     color: var(--label-primary);
   }
-  .ui-button--secondary:hover:not(:disabled) {
-    background: var(--fill-primary);
+  @media (hover: hover) and (pointer: fine) {
+    .ui-button--secondary:hover:not(:disabled) {
+      background: var(--fill-primary);
+    }
   }
   .ui-button--danger {
     color: var(--toast-icon-error);
   }
-  .ui-button--danger:hover:not(:disabled) {
-    color: var(--toast-icon-error);
+  @media (hover: hover) and (pointer: fine) {
+    .ui-button--danger:hover:not(:disabled) {
+      color: var(--toast-icon-error);
+    }
   }
   .ui-button--icon {
     padding: 0;
@@ -239,10 +247,12 @@
       background-color 150ms ease,
       color 150ms ease;
   }
-  .ui-menu-item:hover:not(:disabled) {
-    background: var(--fill-tertiary);
+  @media (hover: hover) and (pointer: fine) {
+    .ui-menu-item:hover:not(:disabled) {
+      background: var(--fill-tertiary);
+    }
   }
-  .ui-menu-item:active:not(:disabled),
+  .ui-menu-item[data-pressed]:not(:disabled),
   .ui-menu-item[data-selected] {
     background: var(--fill-secondary);
   }
@@ -358,6 +368,10 @@
   background: var(--fill-card);
 }
 
+.content-block-table {
+  overflow-x: auto;
+}
+
 .content-toolbar {
   display: flex;
   align-items: center;
@@ -422,8 +436,10 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
 
-.ui-segment:hover {
-  color: var(--label-primary);
+@media (hover: hover) and (pointer: fine) {
+  .ui-segment:hover {
+    color: var(--label-primary);
+  }
 }
 
 @media (pointer: coarse) {

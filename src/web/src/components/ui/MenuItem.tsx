@@ -1,6 +1,6 @@
-import type { ComponentPropsWithRef } from "react";
+import { PressButton, type PressButtonProps } from "./PressButton";
 
-interface MenuItemProps extends ComponentPropsWithRef<"button"> {
+interface MenuItemProps extends PressButtonProps {
   selected?: boolean;
   danger?: boolean;
 }
@@ -13,7 +13,7 @@ export function MenuItem({
   ...props
 }: MenuItemProps) {
   return (
-    <button
+    <PressButton
       {...props}
       type={type}
       data-selected={selected || undefined}

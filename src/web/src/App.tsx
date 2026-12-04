@@ -168,7 +168,7 @@ export default function App() {
             element={
               <>
                 {/* 移动端：显示实例列表 */}
-                <div className="flex-1 md:hidden min-w-0 flex flex-col">
+                <div className="flex-1 md:hidden min-h-0 min-w-0 flex flex-col">
                   <Sidebar
                     instances={instances}
                     selectedId={selectedInstanceId}

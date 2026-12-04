@@ -42,7 +42,7 @@ export function ThinkingOptions({
             type="button"
             key={level}
             aria-pressed={active}
-            onClick={() => {
+            onAction={() => {
               if (!active) onSelect?.(level);
               onDone();
             }}
