@@ -21,7 +21,7 @@ interface InstanceHeaderProps {
   actions?: ReactNode;
 }
 
-/** 将 home 前缀替换为 ~ */
+/** 仅缩写 home 下的子目录，home 自身保留完整路径 */
 function abbreviatePath(fullPath: string, homedir?: string): string {
   if (
     homedir &&
@@ -29,7 +29,7 @@ function abbreviatePath(fullPath: string, homedir?: string): string {
       fullPath.startsWith(homedir.endsWith("/") ? homedir : homedir + "/"))
   ) {
     const rest = fullPath.slice(homedir.length);
-    if (!rest || rest === "/") return "~";
+    if (!rest || rest === "/") return fullPath;
     return "~" + (rest.startsWith("/") ? rest : "/" + rest);
   }
   return fullPath;

@@ -135,6 +135,7 @@
 
 .instance-directory,
 .instance-model {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -142,12 +143,24 @@
 
 .instance-directory {
   flex: 0 1 auto;
-  max-width: 55%;
+}
+
+.instance-model-group {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 6px;
+}
+
+/* 按内容保留模型空间，同时避免长模型占满目录所在的辅助行 */
+.instance-directory + .instance-model-group {
+  max-width: 50%;
 }
 
 .instance-model {
-  min-width: 0;
-  flex: 1 1 0;
+  flex: 0 1 auto;
 }
 
 .instance-meta-separator {
