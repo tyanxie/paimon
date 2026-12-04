@@ -257,15 +257,10 @@ export function Sidebar({
                   className="space-y-1"
                 >
                   {groupInstances.map((instance) => {
-                    const name =
-                      instance.sessionName ||
+                    const directory =
                       instance.cwd.split("/").filter(Boolean).pop() ||
                       instance.cwd;
-                    const directory =
-                      instance.cwd === instance.homedir
-                        ? "~"
-                        : instance.cwd.split("/").filter(Boolean).pop() ||
-                          instance.cwd;
+                    const name = instance.sessionName || directory;
                     const model =
                       instance.model.name ||
                       `${instance.model.provider}/${instance.model.id}`;
@@ -311,19 +306,21 @@ export function Sidebar({
                               }
                             >
                               {instance.sessionName && (
-                                <>
-                                  <span className="instance-directory">
-                                    {directory}
-                                  </span>
+                                <span className="instance-directory">
+                                  {directory}
+                                </span>
+                              )}
+                              <span className="instance-model-group">
+                                {instance.sessionName && (
                                   <span
                                     className="instance-meta-separator"
                                     aria-hidden="true"
                                   >
                                     ·
                                   </span>
-                                </>
-                              )}
-                              <span className="instance-model">{model}</span>
+                                )}
+                                <span className="instance-model">{model}</span>
+                              </span>
                             </div>
                             {percent != null && percent > 0 && (
                               <div
