@@ -5,14 +5,14 @@ import {
   groupInstancesByEdge,
 } from "./instanceNavigation";
 
-function instance(id: string, edgeId: string): InstanceInfo {
+function instance(id: string, edgeId: string, pid: number): InstanceInfo {
   return {
     id,
     edgeId,
     hostname: "host",
     cwd: "/project",
     homedir: "/home",
-    pid: 1,
+    pid,
     status: "idle",
     model: { provider: "provider", id: "model" },
     connectedAt: 0,
@@ -21,18 +21,19 @@ function instance(id: string, edgeId: string): InstanceInfo {
 }
 
 const instances = [
-  instance("z-one", "edge-z"),
-  instance("b-one", "edge-b"),
-  instance("a-one", "edge-a"),
-  instance("z-two", "edge-z"),
-  instance("a-two", "edge-a"),
-  instance("b-two", "edge-b"),
+  instance("z-two", "edge-z", 100),
+  instance("b-two", "edge-b", 10),
+  instance("a-three", "edge-a", 100),
+  instance("a-two", "edge-a", 10),
+  instance("z-one", "edge-z", 2),
+  instance("b-one", "edge-b", 10),
+  instance("a-one", "edge-a", 2),
 ];
 
-const order = ["a-one", "a-two", "b-one", "b-two", "z-one", "z-two"];
+const order = ["a-one", "a-two", "a-three", "b-one", "b-two", "z-one", "z-two"];
 
 describe("实例列表顺序与相邻导航", () => {
-  test("按 Edge 名称分组排序，组内保留原始顺序和对象", () => {
+  test("按 Edge 分组、PID 数值升序及同 PID 的 ID 升序排序，保留原始数组和对象", () => {
     const original = [...instances];
     const groups = groupInstancesByEdge(instances);
     expect(groups.map(([edgeId]) => edgeId)).toEqual([
@@ -40,11 +41,11 @@ describe("实例列表顺序与相邻导航", () => {
       "edge-b",
       "edge-z",
     ]);
-    expect(groups.flatMap(([, group]) => group.map((item) => item.id))).toEqual(
-      order,
-    );
-    expect(groups[0]?.[1][0]).toBe(instances[2]);
-    expect(groups[0]?.[1][1]).toBe(instances[4]);
+    const ordered = groups.flatMap(([, group]) => group);
+    expect(ordered.map((item) => item.id)).toEqual(order);
+    for (const item of instances) {
+      expect(ordered.find((entry) => entry.id === item.id)).toBe(item);
+    }
     expect(instances).toEqual(original);
   });
 
@@ -59,22 +60,42 @@ describe("实例列表顺序与相邻导航", () => {
     }
   });
 
+  test("重连上报顺序变化不影响分组排序和相邻导航", () => {
+    const inputs = [
+      [...instances].reverse(),
+      [...instances.slice(3), ...instances.slice(0, 3)],
+    ];
+    for (const input of inputs) {
+      const original = [...input];
+      expect(
+        groupInstancesByEdge(input).flatMap(([, group]) =>
+          group.map((item) => item.id),
+        ),
+      ).toEqual(order);
+      for (const [index, id] of order.entries()) {
+        expect(getAdjacentInstanceId(input, id, -1, {})).toBe(order[index - 1]);
+        expect(getAdjacentInstanceId(input, id, 1, {})).toBe(order[index + 1]);
+      }
+      expect(input).toEqual(original);
+    }
+  });
+
   test("跳过折叠组，包括当前实例位于折叠组的情况", () => {
     const collapsed = { "edge-b": true };
-    expect(getAdjacentInstanceId(instances, "a-two", 1, collapsed)).toBe(
+    expect(getAdjacentInstanceId(instances, "a-three", 1, collapsed)).toBe(
       "z-one",
     );
     expect(getAdjacentInstanceId(instances, "z-one", -1, collapsed)).toBe(
-      "a-two",
+      "a-three",
     );
     expect(getAdjacentInstanceId(instances, "b-one", 1, collapsed)).toBe(
       "z-one",
     );
     expect(getAdjacentInstanceId(instances, "b-two", -1, collapsed)).toBe(
-      "a-two",
+      "a-three",
     );
     expect(
-      getAdjacentInstanceId(instances, "a-two", 1, {
+      getAdjacentInstanceId(instances, "a-three", 1, {
         "edge-b": true,
         "edge-z": true,
       }),
