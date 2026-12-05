@@ -7,6 +7,10 @@ export function groupInstancesByEdge(instances: InstanceInfo[]) {
     if (group) group.push(instance);
     else groups.set(instance.edgeId, [instance]);
   }
+  // 组内顺序只依赖进程身份，不受注册先后、session 或运行状态影响
+  for (const group of groups.values()) {
+    group.sort((a, b) => a.pid - b.pid || a.id.localeCompare(b.id));
+  }
   return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 }
 
