@@ -45,7 +45,7 @@ export function ModelOptions({
                 selected={active}
                 key={`${model.provider}/${model.id}`}
                 aria-pressed={active}
-                onClick={() => {
+                onAction={() => {
                   if (!active) onSelect?.(model.provider, model.id);
                   onDone();
                 }}

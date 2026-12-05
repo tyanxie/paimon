@@ -23,8 +23,14 @@
   min-height: 32px;
 }
 
-.navigation-item:hover,
-.navigation-create:hover:not(:disabled),
+@media (hover: hover) and (pointer: fine) {
+  .navigation-item:hover,
+  .navigation-create:hover:not(:disabled) {
+    color: var(--label-primary);
+    background: var(--fill-secondary);
+  }
+}
+
 .navigation-create:active:not(:disabled) {
   color: var(--label-primary);
   background: var(--fill-secondary);
@@ -54,8 +60,10 @@
   margin-left: -4px;
 }
 
-.sidebar-brand:hover {
-  background: var(--fill-quaternary);
+@media (hover: hover) and (pointer: fine) {
+  .sidebar-brand:hover {
+    background: var(--fill-quaternary);
+  }
 }
 
 .sidebar-brand:active {
@@ -71,14 +79,21 @@
   background: transparent;
 }
 
-.sidebar-edge-header:hover,
-.sidebar-edge-header:has(.sidebar-edge-actions[aria-expanded="true"]),
-.instance-row:hover {
+@media (hover: hover) and (pointer: fine) {
+  .sidebar-edge-header:hover,
+  .instance-row:hover {
+    background: var(--fill-quaternary);
+  }
+}
+
+.sidebar-edge-header:has(.sidebar-edge-actions[aria-expanded="true"]) {
   background: var(--fill-quaternary);
 }
 
-.sidebar-edge-header:has(button:active),
-.instance-row:has(button:active) {
+.sidebar-edge-header:has(button:active:not([data-react-aria-pressable])),
+.instance-row:has(button:active:not([data-react-aria-pressable])),
+.sidebar-edge-header:has(button[data-pressed]),
+.instance-row:has(button[data-pressed]) {
   background: var(--fill-tertiary);
 }
 
@@ -99,15 +114,16 @@
 }
 
 .sidebar-edge-actions.ui-button,
-.instance-actions.ui-button,
-.sidebar-edge-actions.ui-button:hover:not(:disabled),
-.instance-actions.ui-button:hover:not(:disabled) {
+.instance-actions.ui-button {
   background: transparent;
 }
 
-.sidebar-edge-actions.ui-button:hover:not(:disabled),
-.instance-actions.ui-button:hover:not(:disabled) {
-  color: var(--label-primary);
+@media (hover: hover) and (pointer: fine) {
+  .sidebar-edge-actions.ui-button:hover:not(:disabled),
+  .instance-actions.ui-button:hover:not(:disabled) {
+    background: transparent;
+    color: var(--label-primary);
+  }
 }
 
 .instance-item {

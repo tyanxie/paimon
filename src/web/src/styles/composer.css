@@ -228,7 +228,12 @@
   line-height: 16px;
 }
 
-.composer-control:hover:not(:disabled),
+@media (hover: hover) and (pointer: fine) {
+  .composer-control:hover:not(:disabled) {
+    background: var(--fill-tertiary);
+  }
+}
+
 .composer-control:active:not(:disabled) {
   background: var(--fill-tertiary);
 }

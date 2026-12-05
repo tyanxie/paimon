@@ -189,7 +189,7 @@ export function SessionPopover({
                     selected={session.isCurrent}
                     aria-current={session.isCurrent || undefined}
                     key={session.id}
-                    onClick={() => {
+                    onAction={() => {
                       if (!session.isCurrent) {
                         onSwitchSession(session.path);
                         close();

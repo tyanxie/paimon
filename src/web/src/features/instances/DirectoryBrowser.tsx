@@ -247,7 +247,7 @@ export function DirectoryBrowser({
             title={t("newInstance.parentDirectory")}
             tabIndex={focusedName === ".." ? 0 : -1}
             onFocus={() => setFocusedEntry({ edgeId, path, name: ".." })}
-            onClick={() => {
+            onAction={() => {
               if (parentPath) navigateTo(parentPath);
             }}
           >
@@ -293,7 +293,7 @@ export function DirectoryBrowser({
             disabled={disabled}
             tabIndex={entry.name === focusedName ? 0 : -1}
             onFocus={() => setFocusedEntry({ edgeId, path, name: entry.name })}
-            onClick={() => navigateTo(result.parent + entry.name + "/")}
+            onAction={() => navigateTo(result.parent + entry.name + "/")}
           >
             <Folder
               size={16}

@@ -173,10 +173,7 @@ export function ContextMenuItem({
     <MenuItem
       role="menuitem"
       danger={danger}
-      onClick={(e) => {
-        e.stopPropagation();
-        if (!disabled) onClick();
-      }}
+      onAction={onClick}
       disabled={disabled}
     >
       {icon && (

@@ -38,6 +38,7 @@ import {
   type ContextMenuPosition,
 } from "../../components/ui/ContextMenu";
 import { useTranslation } from "react-i18next";
+import { PressButton } from "../../components/ui/PressButton";
 import { groupInstancesByEdge } from "../instances/instanceNavigation";
 
 interface SidebarProps {
@@ -195,13 +196,12 @@ export function Sidebar({
                 aria-label={edgeId}
               >
                 <div className="sidebar-edge-header flex items-center gap-1">
-                  <button
-                    type="button"
+                  <PressButton
                     aria-expanded={!collapsedEdges[edgeId]}
                     aria-controls={`${sidebarId}-edge-${encodeURIComponent(edgeId)}`}
                     aria-label={t("sidebar.toggleMachine", { edgeId })}
                     title={edgeId}
-                    onClick={() => toggleEdge(edgeId)}
+                    onAction={() => toggleEdge(edgeId)}
                     className="sidebar-edge-toggle flex min-w-0 flex-1 items-center gap-1.5 rounded-control px-2 py-1.5 text-left text-[11px] leading-[16px] text-[var(--label-secondary)]"
                   >
                     <ChevronRight
@@ -213,7 +213,7 @@ export function Sidebar({
                     <span className="shrink-0 tabular-nums">
                       ({groupInstances.length})
                     </span>
-                  </button>
+                  </PressButton>
                   <Popover
                     label={t("sidebar.machineActions", { edgeId })}
                     placement="bottom"
@@ -239,7 +239,7 @@ export function Sidebar({
                     {(close) => (
                       <div className="p-2">
                         <MenuItem
-                          onClick={() => {
+                          onAction={() => {
                             handleCopyEdgeId(edgeId);
                             close();
                           }}
@@ -273,7 +273,7 @@ export function Sidebar({
                         className="instance-row relative"
                         data-selected={selectedId === instance.id || undefined}
                       >
-                        <button
+                        <PressButton
                           type="button"
                           data-instance-select
                           title={
@@ -284,7 +284,7 @@ export function Sidebar({
                           aria-current={
                             selectedId === instance.id ? "page" : undefined
                           }
-                          onClick={() => onSelect(instance.id)}
+                          onAction={() => onSelect(instance.id)}
                           className="instance-item w-full rounded-control text-left"
                         >
                           <span
@@ -349,7 +349,7 @@ export function Sidebar({
                               </div>
                             )}
                           </div>
-                        </button>
+                        </PressButton>
                         <Button
                           size="icon"
                           type="button"
