@@ -204,8 +204,7 @@
 
 @media (pointer: coarse) {
   .conversation-execution-toggle,
-  .conversation-tool-row,
-  .conversation-thinking-toggle {
+  .conversation-tool-row {
     min-height: 44px;
   }
   .instance-item {

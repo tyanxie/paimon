@@ -7,6 +7,7 @@ import {
   type ConversationItem,
   type ConversationReply,
   type ConversationSource,
+  type ConversationThinking,
   type ConversationToolState,
   type SessionEntry,
   type ToolExecutionState,
@@ -153,6 +154,7 @@ function buildConversationItems(
   let userEntryKey: string | undefined;
   let reply: ConversationReply | undefined;
   let execution: ConversationExecution | undefined;
+  let thinking: ConversationThinking | undefined;
   let replyBoundary: string | undefined;
 
   function ensureReply(entry: SessionEntry): ConversationReply {
@@ -200,6 +202,7 @@ function buildConversationItems(
       replyBoundary = event.key;
       reply = undefined;
       execution = undefined;
+      thinking = undefined;
       continue;
     }
     if (entry.type !== "message" || !entry.message) continue;
@@ -210,6 +213,7 @@ function buildConversationItems(
       reply = undefined;
       replyBoundary = undefined;
       execution = undefined;
+      thinking = undefined;
       continue;
     }
     if (message.role === "toolResult") {
@@ -246,18 +250,28 @@ function buildConversationItems(
           content: block.text,
         });
         execution = undefined;
+        thinking = undefined;
       } else if (
         block.type === "thinking" &&
         typeof block.thinking === "string"
       ) {
-        const group = ensureExecution(source);
         if (!block.thinking.trim()) continue;
-        group.items.push({
-          type: "thinking",
-          key: source.key,
-          source,
-          content: block.thinking,
-        });
+        execution = undefined;
+        if (thinking) {
+          thinking.content = `${thinking.content}\n\n${block.thinking}`;
+          thinking.source = {
+            ...thinking.source,
+            streaming: thinking.source.streaming || source.streaming,
+          };
+        } else {
+          thinking = {
+            type: "thinking",
+            key: source.key,
+            source,
+            content: block.thinking,
+          };
+          currentReply.parts.push(thinking);
+        }
       } else if (
         block.type === "toolCall" &&
         typeof block.id === "string" &&
@@ -265,6 +279,7 @@ function buildConversationItems(
       ) {
         if (toolOwners.has(block.id)) continue;
         toolOwners.set(block.id, currentReply);
+        thinking = undefined;
         const group = ensureExecution(source);
         const state = getToolState(
           block.id,
@@ -305,15 +320,13 @@ function buildConversationItems(
         stopReason: message.stopReason,
       });
       execution = undefined;
+      thinking = undefined;
     }
     if (message.stopReason === "aborted" || message.stopReason === "error") {
       for (const part of currentReply.parts) {
         if (part.type !== "execution") continue;
         for (const item of part.items) {
-          if (
-            item.type !== "tool" ||
-            !["pending", "running", "unknown"].includes(item.state.status)
-          )
+          if (!["pending", "running", "unknown"].includes(item.state.status))
             continue;
           part.counts[item.state.status] -= 1;
           item.state = { status: "aborted" };
@@ -324,12 +337,5 @@ function buildConversationItems(
     }
   }
 
-  for (const item of items) {
-    if (item.type === "reply") {
-      item.parts = item.parts.filter(
-        (part) => part.type !== "execution" || part.items.length > 0,
-      );
-    }
-  }
   return items;
 }
