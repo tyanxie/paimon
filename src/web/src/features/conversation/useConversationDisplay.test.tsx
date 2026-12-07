@@ -207,13 +207,13 @@ describe("连续执行区域", () => {
     ]);
     const reply = replies()[0]!;
     expect(reply.parts.map((part) => part.type)).toEqual([
+      "thinking",
       "execution",
       "text",
       "execution",
       "text",
     ]);
     expect(executions()[0]!.items.map((item) => item.type)).toEqual([
-      "thinking",
       "tool",
       "tool",
     ]);
@@ -267,27 +267,37 @@ describe("连续执行区域", () => {
     ).toEqual(["two"]);
   });
 
-  test("thinking 保留顺序并且不计入工具数量", async () => {
+  test("thinking 独立保留顺序、合并相邻块并分隔工具组", async () => {
     await display([
       message("a1", "assistant", [
         thinking("first"),
+        thinking("more"),
         call("one"),
         thinking("second"),
+        call("two"),
       ]),
     ]);
-    const group = executions()[0]!;
-    expect(group.items.map((item) => item.type)).toEqual([
+    const reply = replies()[0]!;
+    expect(reply.parts.map((part) => part.type)).toEqual([
       "thinking",
-      "tool",
+      "execution",
       "thinking",
+      "execution",
     ]);
-    expect(group.counts.unknown).toBe(1);
+    expect(reply.parts[0]?.type === "thinking" && reply.parts[0].content).toBe(
+      "first\n\nmore",
+    );
+    expect(executions()).toHaveLength(2);
+    expect(executions()[0]!.counts.unknown).toBe(1);
     expect(
-      Object.values(group.counts).reduce((sum, count) => sum + count, 0),
+      Object.values(executions()[0]!.counts).reduce(
+        (sum, count) => sum + count,
+        0,
+      ),
     ).toBe(1);
   });
 
-  test("空 thinking 保留原始数据，补充文字后保持执行区域身份", async () => {
+  test("空 thinking 保留原始数据，补充文字后独立展示且保持工具组身份", async () => {
     const blocks = [
       thinking(""),
       thinking(" \n\t"),
@@ -295,7 +305,7 @@ describe("连续执行区域", () => {
     ];
     const entry = message("a1", "assistant", blocks);
     await display([entry], noExecutions, entry);
-    expect(executions()).toHaveLength(0);
+    expect(replies()[0]!.parts).toHaveLength(0);
     expect(replies()[0]!.entries[0]).toBe(entry);
     const withTool = {
       ...entry,
@@ -312,11 +322,12 @@ describe("连续执行区域", () => {
       },
     };
     await display([updated], noExecutions, updated);
-    expect(executions()[0]!.key).toBe(key);
-    expect(executions()[0]!.items.map((item) => item.type)).toEqual([
+    expect(replies()[0]!.parts.map((part) => part.type)).toEqual([
       "thinking",
-      "tool",
+      "execution",
     ]);
+    expect(executions()[0]!.key).toBe(key);
+    expect(executions()[0]!.items.map((item) => item.type)).toEqual(["tool"]);
     expect(entry.message!.content).toBe(blocks);
   });
 

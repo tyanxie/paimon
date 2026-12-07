@@ -112,7 +112,7 @@ export interface ConversationTool {
   presentation: ToolPresentation;
 }
 
-interface ConversationThinking {
+export interface ConversationThinking {
   type: "thinking";
   key: string;
   source: ConversationSource;
@@ -122,7 +122,7 @@ interface ConversationThinking {
 export interface ConversationExecution {
   type: "execution";
   key: string;
-  items: (ConversationTool | ConversationThinking)[];
+  items: ConversationTool[];
   counts: Record<ConversationToolState["status"], number>;
 }
 
@@ -140,6 +140,7 @@ interface ConversationSystemEvent {
 
 type ConversationPart =
   | ConversationExecution
+  | ConversationThinking
   | {
       type: "text";
       key: string;

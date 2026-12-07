@@ -200,16 +200,13 @@ describe("回复与执行汇总", () => {
     expect(
       executionButton().querySelector('[aria-label="1 个工具执行中"]'),
     ).not.toBeNull();
-    expect(
-      executionButton().querySelector('[aria-label="1 段思考过程"]'),
-    ).not.toBeNull();
+    expect(container.querySelector(".conversation-thinking")).not.toBeNull();
     const counts = executionButton().querySelector(
       ".conversation-execution-counts",
     )!;
     const names = executionButton().querySelector(".conversation-tool-names")!;
     expect(counts.nextElementSibling).toBe(names);
     expect(counts.querySelector("[data-tool-status]")).not.toBeNull();
-    expect(counts.querySelector("[data-thinking-status]")).not.toBeNull();
     await click(executionButton());
     expect(
       container.querySelector('[data-tool-state="running"] .animate-spin'),
@@ -283,27 +280,42 @@ describe("回复与执行汇总", () => {
     await click(summary);
     expect(container.querySelector("[data-tool-state]")).toBe(tool);
   });
-  test("执行组独立开关，thinking 保留展开选择", async () => {
+  test("执行组独立开关，thinking 各小标题独立展开并保留选择", async () => {
     const entry = message("a1", "assistant", [
-      { type: "thinking", thinking: "plan" },
-      text("body"),
+      {
+        type: "thinking",
+        thinking: "**Step 1**\nfirst detail\n\n**Step 2**\nsecond detail",
+      },
       call("one"),
+      text("body"),
+      call("two"),
     ]);
     await render([entry]);
     await click(executionButton());
     expect(executionButton(1).getAttribute("aria-expanded")).toBe("false");
-    const thinking = container.querySelector<HTMLButtonElement>(
-      ".conversation-thinking-toggle",
-    )!;
-    await click(thinking);
+    const thinkingButtons = Array.from(
+      container.querySelectorAll<HTMLButtonElement>(
+        ".conversation-thinking-toggle",
+      ),
+    );
+    expect(thinkingButtons).toHaveLength(2);
+    await click(thinkingButtons[0]!);
+    expect(thinkingButtons[0]!.getAttribute("aria-expanded")).toBe("true");
+    expect(thinkingButtons[1]!.getAttribute("aria-expanded")).toBe("false");
     const updated = message("a1", "assistant", [
-      { type: "thinking", thinking: "longer plan" },
-      text("body"),
+      {
+        type: "thinking",
+        thinking:
+          "**Step 1**\nlonger first detail\n\n**Step 2**\nsecond detail",
+      },
       call("one"),
+      text("body"),
+      call("two"),
     ]);
     await render([updated]);
-    expect(thinking.getAttribute("aria-expanded")).toBe("true");
-    expect(container.textContent).toContain("longer plan");
+    expect(thinkingButtons[0]!.getAttribute("aria-expanded")).toBe("true");
+    expect(thinkingButtons[1]!.getAttribute("aria-expanded")).toBe("false");
+    expect(container.textContent).toContain("longer first detail");
   });
   test("历史追加保留展开状态，session 切换重置", async () => {
     const entries = [
@@ -446,15 +458,15 @@ describe("回复与执行汇总", () => {
       disconnectSpy.mockRestore();
     }
   });
-  test("只有 thinking 时省略工具名称区域", async () => {
-    await render([
-      message("a1", "assistant", [{ type: "thinking", thinking: "plan" }]),
+  test("只有 thinking 时独立渲染思考块，不生成工具执行组", async () => {
+    const entry = message("a1", "assistant", [
+      { type: "thinking", thinking: "**Analyzing**\nchecking files" },
     ]);
+    await render([entry], { status: "streaming", streaming: entry });
+    expect(container.querySelector(".conversation-execution")).toBeNull();
+    expect(container.querySelector(".conversation-thinking")).not.toBeNull();
     expect(
-      executionButton().querySelector(".conversation-tool-names"),
-    ).toBeNull();
-    expect(
-      executionButton().querySelector("[data-thinking-status]"),
+      container.querySelector(".conversation-thinking-summary-streaming"),
     ).not.toBeNull();
   });
   test("英文汇总使用正确复数", async () => {

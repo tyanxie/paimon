@@ -1,4 +1,4 @@
-import { Brain, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 import { LazyMotion, MotionConfig, domAnimation } from "motion/react";
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -268,6 +268,12 @@ function ReplyCard({
                       execution={part}
                       onBeforeToggle={onBeforeToggle}
                     />
+                  ) : part.type === "thinking" ? (
+                    <ThinkingBlock
+                      content={part.content}
+                      streaming={part.source.streaming}
+                      onBeforeToggle={onBeforeToggle}
+                    />
                   ) : part.type === "text" ? (
                     <MarkdownRenderer
                       content={part.content}
@@ -317,16 +323,8 @@ function ExecutionSummary({
   const [expanded, setExpanded] = useState(false);
   const [visited, setVisited] = useState(false);
   const contentId = useId();
-  const thinking = execution.items.filter((item) => item.type === "thinking");
-  const thinkingStreaming = thinking.some((item) => item.source.streaming);
   const toolNames = useMemo(
-    () => [
-      ...new Set(
-        execution.items.flatMap((item) =>
-          item.type === "tool" ? [item.name] : [],
-        ),
-      ),
-    ],
+    () => [...new Set(execution.items.map((item) => item.name))],
     [execution.items],
   );
 
@@ -363,12 +361,6 @@ function ExecutionSummary({
         >
           <span className="conversation-execution-counts inline-flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1">
             <ExecutionCounts counts={execution.counts} />
-            {thinking.length > 0 && (
-              <ThinkingIndicator
-                count={thinking.length}
-                streaming={thinkingStreaming}
-              />
-            )}
           </span>
           {toolNames.length > 0 && <ToolNames names={toolNames} />}
         </span>
@@ -376,25 +368,16 @@ function ExecutionSummary({
       <Collapsible id={contentId} expanded={expanded}>
         {visited && (
           <div className="space-y-1 border-t border-[var(--separator)] p-2">
-            {execution.items.map((item) =>
-              item.type === "thinking" ? (
-                <ThinkingBlock
-                  key={item.key}
-                  content={item.content}
-                  streaming={item.source.streaming}
-                  onBeforeToggle={onBeforeToggle}
-                />
-              ) : (
-                <ToolCallCard
-                  key={item.key}
-                  name={item.name}
-                  args={item.args}
-                  toolCallId={item.toolCallId}
-                  presentation={item.presentation}
-                  compact
-                />
-              ),
-            )}
+            {execution.items.map((item) => (
+              <ToolCallCard
+                key={item.key}
+                name={item.name}
+                args={item.args}
+                toolCallId={item.toolCallId}
+                presentation={item.presentation}
+                compact
+              />
+            ))}
           </div>
         )}
       </Collapsible>
@@ -516,40 +499,5 @@ function ExecutionCounts({ counts }: { counts: ToolCounts }) {
         ) : null,
       )}
     </>
-  );
-}
-
-function ThinkingIndicator({
-  count,
-  streaming,
-}: {
-  count: number;
-  streaming: boolean;
-}) {
-  const { t } = useTranslation();
-  const label = t(
-    streaming
-      ? "conversation.thinkingStreamingCount"
-      : "conversation.thinkingCount",
-    { count },
-  );
-  const Icon = streaming ? Loader2 : Brain;
-  return (
-    <span
-      role="img"
-      aria-label={label}
-      title={label}
-      data-thinking-status={streaming ? "streaming" : "completed"}
-      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums text-[var(--label-secondary)]"
-    >
-      <Icon
-        size={14}
-        aria-hidden="true"
-        className={
-          streaming ? "animate-spin motion-reduce:animate-none" : undefined
-        }
-      />
-      <span aria-hidden="true">{count}</span>
-    </span>
   );
 }

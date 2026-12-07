@@ -23,7 +23,8 @@
   .navigation-item,
   .navigation-create,
   .instance-row,
-  .composer-surface {
+  .composer-surface,
+  .conversation-thinking-toggle {
     transition: none;
   }
   .navigation-item:active,
@@ -35,6 +36,12 @@
   .animated-bg,
   .animate-spin,
   .animate-pulse {
+    animation: none;
+  }
+  .conversation-thinking-summary-streaming {
+    background: none;
+    color: var(--label-secondary);
+    -webkit-text-fill-color: currentColor;
     animation: none;
   }
 }
