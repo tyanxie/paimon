@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import type { Components } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
+import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, {
   defaultSchema,
@@ -24,10 +25,12 @@ import rehypeSanitize, {
 import remarkCjkFriendly from "remark-cjk-friendly";
 import remarkFrontmatter from "remark-frontmatter";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import { Button } from "../../components/ui/Button";
 import { ContentToolbar } from "../../components/ui/ContentBlock";
 import { isRecord } from "../../utils/typeGuards";
 import { MermaidBlock } from "./MermaidBlock";
+import { normalizeMathDelimiters } from "./markdownMath";
 
 const StreamingContext = createContext(false);
 
@@ -342,7 +345,7 @@ export function preprocessFrontmatter(content: string): string {
 
 /**
  * rehype-sanitize 白名单 schema：基于 GitHub 默认规则，
- * 额外允许 code 元素上的 language-* 类名（供 rehype-highlight 识别语言）
+ * 额外允许代码语言和公式标记，公式 HTML 在清理之后由 KaTeX 生成
  */
 const sanitizeSchema: SanitizeSchema = {
   ...defaultSchema,
@@ -350,7 +353,7 @@ const sanitizeSchema: SanitizeSchema = {
     ...defaultSchema.attributes,
     code: [
       ...(defaultSchema.attributes?.code || []),
-      ["className", /^language-.+/],
+      ["className", /^language-.+/, "math-inline", "math-display"],
     ],
   },
 };
@@ -363,7 +366,10 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
   content: string;
   streaming?: boolean;
 }) {
-  const processed = useMemo(() => preprocessFrontmatter(content), [content]);
+  const processed = useMemo(
+    () => normalizeMathDelimiters(preprocessFrontmatter(content)),
+    [content],
+  );
   if (!content.trim()) return null;
 
   return (
@@ -371,6 +377,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
       <div className="markdown-body min-w-0 max-w-full break-words">
         <ReactMarkdown
           remarkPlugins={[
+            remarkMath,
             remarkGfm,
             remarkCjkFriendly,
             remarkFrontmatter,
@@ -379,6 +386,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
           rehypePlugins={[
             rehypeRaw,
             [rehypeSanitize, sanitizeSchema],
+            [rehypeKatex, { trust: false }],
             [rehypeHighlight, { plainText: ["mermaid"] }],
           ]}
           components={components}

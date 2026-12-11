@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "katex/dist/katex.min.css";
+@import "./styles/math.css";
 @import "./styles/theme.css";
 @import "./styles/base.css";
 @import "./styles/highlight.css";
