@@ -1,0 +1,25 @@
+.markdown-body .katex {
+  color: inherit;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.markdown-body .katex > .katex-html {
+  -webkit-text-stroke-width: 0.02em;
+}
+
+.markdown-body .katex-display > .katex {
+  font-size: 16px;
+}
+
+.markdown-body .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25em;
+}
+
+.markdown-body .katex-error {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
