@@ -10,7 +10,7 @@ import { unified } from "unified";
 const parser = unified()
   .use(remarkParse)
   .use(remarkFrontmatter)
-  .use(remarkGfm)
+  .use(remarkGfm, { singleTilde: false })
   .use(remarkMath);
 const mathOptions = { extensions: [mathToMarkdown()] };
 
