@@ -378,7 +378,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
         <ReactMarkdown
           remarkPlugins={[
             remarkMath,
-            remarkGfm,
+            [remarkGfm, { singleTilde: false }],
             remarkCjkFriendly,
             remarkFrontmatter,
             remarkFrontmatterToCode,

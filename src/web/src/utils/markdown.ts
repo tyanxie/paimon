@@ -4,7 +4,10 @@ import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
 
-const parser = unified().use(remarkParse).use(remarkGfm).use(remarkFrontmatter);
+const parser = unified()
+  .use(remarkParse)
+  .use(remarkGfm, { singleTilde: false })
+  .use(remarkFrontmatter);
 
 /** 将 Markdown 转换为完整纯文字，并合并连续空白。 */
 export function markdownToPlainText(markdown: string): string {
