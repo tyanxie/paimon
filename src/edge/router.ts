@@ -5,8 +5,15 @@
 // - Hub → Edge（上游 WS）：本机查询与指令转发
 
 import type { ServerWebSocket } from "bun";
+import { stat } from "node:fs/promises";
+import { isAbsolute } from "node:path";
+import {
+  DIRECTORY_UNAVAILABLE,
+  INVALID_WORKTREE_PATH,
+} from "../protocol/types";
 import type { EdgeWsData } from "./registry";
 import type {
+  GitWorktreesErrorCode,
   ExtensionToEdgeMessage,
   HubToEdgeMessage,
   EdgeToExtensionMessage,
@@ -15,6 +22,7 @@ import type {
 import { edgeRegistry } from "./registry";
 import { resolveSpawn, spawnInstance, validateCwd } from "./spawner";
 import { browsePath } from "./browser";
+import { listGitWorktrees } from "../utils/git";
 import * as log from "./logger";
 import type { UpstreamClient } from "./upstream";
 import type { SessionList } from "./sessions/list";
@@ -35,7 +43,7 @@ export function handleExtensionMessage(
 
   switch (msg.type) {
     case "register": {
-      const { instanceId } = edgeRegistry.register(ws, msg.payload);
+      const instanceId = edgeRegistry.register(ws, msg.payload);
       // 回复 pi 注册确认
       ws.send(
         JSON.stringify({ type: "registered", payload: { id: instanceId } }),
@@ -74,8 +82,7 @@ export function handleExtensionMessage(
       const id = edgeRegistry.findInstanceByWs(ws);
       if (!id) return;
       edgeRegistry.updateState(id, msg.payload);
-      // 上报给 Hub（通过 registry 的 onChange 回调 'updated' 处理）
-      // 但 state 消息需要直接转发完整 payload
+      // 只转发本次变化，保留未上报的字段
       upstream.send({
         type: "instance_state",
         payload: {
@@ -277,6 +284,10 @@ export function handleUpstreamMessage(
       handleBrowseRequest(msg.payload.path, msg.payload.token, upstream);
       break;
     }
+    case "git_worktrees": {
+      handleGitWorktreesRequest(msg.payload.path, msg.payload.token, upstream);
+      break;
+    }
   }
 }
 
@@ -342,5 +353,44 @@ async function handleBrowseRequest(
       type: "browse_result",
       payload: { token, error: message },
     });
+  }
+}
+
+/** 处理 Git Worktrees 探测请求 */
+async function handleGitWorktreesRequest(
+  path: string,
+  token: string,
+  upstream: UpstreamClient,
+): Promise<void> {
+  function fail(error: string, errorCode?: GitWorktreesErrorCode) {
+    upstream.send({
+      type: "git_worktrees_result",
+      payload: { token, error, errorCode },
+    });
+  }
+
+  try {
+    if (typeof path !== "string" || !isAbsolute(path) || path.includes("\0")) {
+      return fail("Expected an absolute directory path", INVALID_WORKTREE_PATH);
+    }
+    // 只对目录级错误尝试其他入口，系统资源耗尽等异常交给 Hub 处理
+    const info = await stat(path).catch((err: NodeJS.ErrnoException) => {
+      if (
+        err.code &&
+        ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"].includes(err.code)
+      )
+        return null;
+      throw err;
+    });
+    if (!info?.isDirectory()) {
+      return fail(`Directory unavailable: ${path}`, DIRECTORY_UNAVAILABLE);
+    }
+    const result = await listGitWorktrees(path);
+    upstream.send({
+      type: "git_worktrees_result",
+      payload: { token, result },
+    });
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
   }
 }

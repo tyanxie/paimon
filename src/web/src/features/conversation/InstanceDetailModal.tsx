@@ -201,6 +201,26 @@ export function InstanceDetailModal({
             value={instance.cwd}
             mono
           />
+          {instance.gitRepoName && (
+            <CopyableRow
+              label={t("instanceDetails.gitRepo")}
+              value={instance.gitRepoName}
+            />
+          )}
+          {instance.gitWorktree && (
+            <CopyableRow
+              label={t("instanceDetails.gitWorktree")}
+              value={instance.gitWorktree}
+              mono
+            />
+          )}
+          {instance.gitBranch && (
+            <CopyableRow
+              label={t("instanceDetails.gitBranch")}
+              value={instance.gitBranch}
+              mono
+            />
+          )}
           {instance.sessionId && (
             <CopyableRow
               key={instance.sessionId}

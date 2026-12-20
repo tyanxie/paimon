@@ -70,11 +70,6 @@ export function install(): boolean {
   }
 }
 
-/** patch 是否成功且已捕获到 ops */
-export function isReady(): boolean {
-  return _ops !== null;
-}
-
 /** 排队：新建 session。立即尝试执行。 */
 export function scheduleNew(): boolean {
   if (!_ops || _pending) return false;

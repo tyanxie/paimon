@@ -25,7 +25,7 @@ import { EMPTY_DRAFT, useDrafts } from "../../stores/useDrafts";
 import { selectInstance, useInstances } from "../../stores/useInstances";
 import { useSidebar } from "../../stores/useSidebar";
 import { useWebSocket } from "../../stores/useWebSocket";
-import { getAdjacentInstanceId } from "../instances/instanceNavigation";
+import { getAdjacentInstanceIdByWorkspace } from "../instances/instanceNavigation";
 import { isBusy } from "../../utils/status";
 import { Composer, type ComposerHandle } from "./Composer";
 import { ConversationList } from "./Conversation";
@@ -158,11 +158,11 @@ export function InstanceView({ onSelectInstance }: InstanceViewProps) {
       )
         return false;
 
-      const targetId = getAdjacentInstanceId(
+      const targetId = getAdjacentInstanceIdByWorkspace(
         instances,
         instanceId,
         offset,
-        useSidebar.getState().collapsedEdges,
+        useSidebar.getState().collapsedWorkspaces,
       );
       if (!targetId) return false;
 
@@ -314,6 +314,7 @@ export function InstanceView({ onSelectInstance }: InstanceViewProps) {
     title,
     cwd: instance?.cwd,
     homedir: instance?.homedir,
+    gitWorktree: instance?.gitWorktree,
     gitBranch: instance?.gitBranch,
     actions: (
       <>

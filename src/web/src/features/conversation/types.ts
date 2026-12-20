@@ -1,5 +1,7 @@
 // 对话数据与展示类型
 
+import type { ToolExecutionEventData } from "@protocol/types";
+
 // ── SessionEntry：对话条目模型 ──
 
 /** 原始消息保留扩展字段，消费时检查具体内容类型。 */
@@ -33,20 +35,11 @@ export function getSessionEntryRenderKey(entry: SessionEntry): string {
   return key;
 }
 
-/** 对话消费的工具事件字段。 */
-export type ConversationToolEvent = {
-  toolCallId: string;
-  parentToolCallId?: string;
-} & (
-  | { type: "tool_execution_start" }
-  | { type: "tool_execution_update"; partialResult: unknown }
-  | {
-      type: "tool_execution_end";
-      result: unknown;
-      isError: boolean;
-      durationMs?: number;
-    }
-);
+/** 按事件类型保留判别联合，工具名称和参数不参与对话执行状态计算 */
+type ToolEventFields<T> = T extends unknown
+  ? Omit<T, "toolName" | "args">
+  : never;
+export type ConversationToolEvent = ToolEventFields<ToolExecutionEventData>;
 
 /** 当前页面接收到的工具执行状态 */
 export type ToolExecutionState = {

@@ -8,6 +8,7 @@ import { useViewportHeight } from "./hooks/useViewportHeight";
 import { LoginPage, useAuth } from "./features/auth";
 import { useWebSocket } from "./stores/useWebSocket";
 import { useInstances } from "./stores/useInstances";
+import { useWorkspaces } from "./stores/useWorkspaces";
 import { useTaskNotifier } from "./hooks/useTaskNotifier";
 import { Home, MainPanel, Sidebar } from "./features/layout";
 import { InstanceView } from "./features/conversation";
@@ -18,14 +19,18 @@ import type { InstanceId } from "../../protocol/types";
 import { isBusy } from "./utils/status";
 import { useTranslation } from "react-i18next";
 
-/** 从 URL pathname 派生当前选中的实例 ID */
-function useSelectedInstanceId(): InstanceId | null {
-  const { pathname } = useLocation();
-  const match = pathname.match(/^\/instance\/(.+)$/);
-  return match?.[1] ?? null;
-}
+const desktopQuery = window.matchMedia("(min-width: 48rem)");
 
 export default function App() {
+  const { pathname } = useLocation();
+  const selectedInstanceId = pathname.match(/^\/instance\/(.+)$/)?.[1] ?? null;
+  const [desktop, setDesktop] = useState(desktopQuery.matches);
+  useEffect(() => {
+    const update = () => setDesktop(desktopQuery.matches);
+    desktopQuery.addEventListener("change", update);
+    update();
+    return () => desktopQuery.removeEventListener("change", update);
+  }, []);
   const { t } = useTranslation();
 
   // ── 认证 ──
@@ -42,32 +47,54 @@ export default function App() {
   const instances = useInstances((s) => s.instances);
   const instanceListReady = useInstances((s) => s.instanceListReady);
   const handleInstanceMessage = useInstances((s) => s.handleMessage);
+  const connectionState = useWebSocket((s) => s.connectionState);
+  const applyEdges = useWorkspaces((s) => s.applyEdges);
+  const applySnapshot = useWorkspaces((s) => s.applySnapshot);
+  const fetchSnapshot = useWorkspaces((s) => s.fetchSnapshot);
+  const refresh = useWorkspaces((s) => s.refresh);
 
   const navigate = useNavigate();
   useViewportHeight();
-  const selectedInstanceId = useSelectedInstanceId();
+  const showListOnly = !desktop && pathname === "/";
 
   // ── 建立/断开 WS 连接 ──
   useEffect(() => {
-    if (authToken) {
-      connect(authToken, handleAuthError);
-    } else {
+    if (!authToken) return;
+    // 连接时由 Hub 推送快照，恢复焦点只刷新 Git 信息
+    connect(authToken, handleAuthError);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
       disconnect();
-    }
-    return () => disconnect();
-  }, [authToken, connect, disconnect, handleAuthError]);
+    };
+  }, [authToken, connect, disconnect, handleAuthError, refresh]);
+
+  // 首次连接不可用时才通过 HTTP 补取机器和目录列表
+  useEffect(() => {
+    if (authToken && !instanceListReady && connectionState === "disconnected")
+      void fetchSnapshot();
+  }, [authToken, instanceListReady, connectionState, fetchSnapshot]);
 
   // ── 任务完成通知 ──
   useTaskNotifier();
 
-  // ── 常驻 WS 订阅：instance_list / instance_update → useInstances ──
+  // ── 常驻 WS 订阅：实例、在线机器和工作区 ──
   useEffect(() => {
     return subscribe((msg) => {
+      if (
+        msg.type === "instance_list" &&
+        useInstances.getState().instanceListReady
+      )
+        refresh();
       if (msg.type === "instance_list" || msg.type === "instance_update") {
         handleInstanceMessage(msg);
+      } else if (msg.type === "edges_updated") {
+        applyEdges(msg.payload);
+      } else if (msg.type === "workspaces_updated") {
+        applySnapshot(msg.payload);
       }
     });
-  }, [subscribe, handleInstanceMessage]);
+  }, [subscribe, handleInstanceMessage, applyEdges, applySnapshot, refresh]);
 
   // ── 导航 ──
   const handleSelect = useCallback(
@@ -98,14 +125,8 @@ export default function App() {
   );
 
   // 新建实例弹窗
-  const [showNewInstance, setShowNewInstance] = useState(false);
-  const handleInstanceCreated = useCallback(
-    (id: InstanceId) => {
-      setShowNewInstance(false);
-      navigate(`/instance/${id}`);
-    },
-    [navigate],
-  );
+  const [newInstanceOpen, setNewInstanceOpen] = useState(false);
+  const openNewInstance = () => setNewInstanceOpen(true);
 
   // 实例不存在时跳转到首页并提示
   useEffect(() => {
@@ -145,55 +166,48 @@ export default function App() {
   // ── 主界面 ──
   return (
     <div className="h-[var(--app-viewport-height,100dvh)] w-screen animated-bg flex items-stretch p-2 gap-2 md:p-3 md:gap-3 overflow-hidden pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-      {/* 侧边栏：移动端隐藏 */}
-      <div className="hidden md:flex self-stretch">
+      {/* 保持列表挂载，从会话返回时保留原来的滚动位置 */}
+      <div
+        className={
+          showListOnly ? "flex min-w-0 flex-1" : "hidden md:flex self-stretch"
+        }
+      >
         <Sidebar
+          mobile={!desktop}
           instances={instances}
           selectedId={selectedInstanceId}
           onSelect={handleSelect}
           onShutdown={handleShutdown}
-          onNewInstance={() => setShowNewInstance(true)}
+          onNewInstance={openNewInstance}
         />
       </div>
 
-      <Routes>
-        <Route element={<MainPanel />}>
-          <Route path="/settings" element={<Settings />} />
-          <Route
-            path="/instance/:id"
-            element={<InstanceView onSelectInstance={handleSelect} />}
-          />
-          <Route
-            path="*"
-            element={
-              <>
-                {/* 移动端：显示实例列表 */}
-                <div className="flex-1 md:hidden min-h-0 min-w-0 flex flex-col">
-                  <Sidebar
-                    instances={instances}
-                    selectedId={selectedInstanceId}
-                    onSelect={handleSelect}
-                    onShutdown={handleShutdown}
-                    onNewInstance={() => setShowNewInstance(true)}
-                  />
-                </div>
-                {/* 桌面端：显示首页 */}
-                <div className="hidden md:flex flex-1 min-w-0">
-                  <Home />
-                </div>
-              </>
-            }
-          />
-        </Route>
-      </Routes>
+      {!showListOnly && (
+        <Routes>
+          <Route element={<MainPanel />}>
+            <Route path="/settings" element={<Settings />} />
+            <Route
+              path="/instance/:id"
+              element={<InstanceView onSelectInstance={handleSelect} />}
+            />
+            <Route
+              path="/launchpad"
+              element={<Home onNewInstance={openNewInstance} />}
+            />
+            <Route
+              path="*"
+              element={<Home onNewInstance={openNewInstance} />}
+            />
+          </Route>
+        </Routes>
+      )}
 
       {/* 新建实例弹窗 */}
       <AnimatePresence>
-        {showNewInstance && (
+        {newInstanceOpen && (
           <NewInstanceModal
             key="new-instance"
-            onClose={() => setShowNewInstance(false)}
-            onCreated={handleInstanceCreated}
+            onClose={() => setNewInstanceOpen(false)}
           />
         )}
       </AnimatePresence>

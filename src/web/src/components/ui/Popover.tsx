@@ -24,6 +24,7 @@ interface PopoverProps {
   onOpenChange?: (open: boolean) => void;
   /** 渲染触发按钮，接收 open 状态 */
   trigger: (props: { open: boolean; id: string }) => ReactNode;
+  role?: "dialog" | "menu";
   /** 弹层的可访问名称 */
   label?: string;
   /** 面板宽度（px） */
@@ -41,57 +42,10 @@ interface PopoverProps {
   closeOnScroll?: boolean;
 }
 
-interface PopoverPosition {
-  left?: number;
-  right?: number;
-  top?: number;
-  bottom?: number;
-}
-
-/** 计算 Popover 位置 */
-export function calcPosition(
-  anchorRect: Pick<DOMRect, "top" | "bottom" | "left" | "right">,
-  placement: PopoverPlacement = "top",
-  align: PopoverAlign = "right",
-  margin = 8,
-  viewportPadding = 12,
-  width = 0,
-): PopoverPosition {
-  const { innerWidth, innerHeight } = window;
-
-  // 水平定位
-  const horizontal: Pick<PopoverPosition, "left" | "right"> =
-    align === "left"
-      ? {
-          left: Math.max(
-            viewportPadding,
-            Math.min(
-              anchorRect.left,
-              innerWidth -
-                Math.min(width, Math.max(0, innerWidth - viewportPadding * 2)) -
-                viewportPadding,
-            ),
-          ),
-        }
-      : { right: Math.max(viewportPadding, innerWidth - anchorRect.right) };
-
-  // 垂直定位
-  if (placement === "bottom") {
-    return {
-      ...horizontal,
-      top: Math.max(viewportPadding, anchorRect.bottom + margin),
-    };
-  }
-
-  return {
-    ...horizontal,
-    bottom: Math.max(viewportPadding, innerHeight - anchorRect.top + margin),
-  };
-}
-
 export function Popover({
   trigger,
   label,
+  role = label ? "dialog" : undefined,
   width = 200,
   maxHeight = Infinity,
   children,
@@ -114,7 +68,9 @@ export function Popover({
   const popoverId = useId();
   const close = useCallback(() => {
     setOpen(false);
-    containerRef.current?.querySelector("button")?.focus();
+    containerRef.current
+      ?.querySelector("button")
+      ?.focus({ preventScroll: true });
   }, []);
 
   useLayoutEffect(() => {
@@ -149,6 +105,8 @@ export function Popover({
     const compactViewport = Math.max(availableAbove, availableBelow) < 160;
     setPosition({
       left,
+      transformOrigin:
+        role === "menu" ? `${align} ${below ? "top" : "bottom"}` : undefined,
       ...(compactViewport
         ? { top: bounds.top + 12 }
         : below
@@ -163,7 +121,7 @@ export function Popover({
             : availableAbove,
       ),
     });
-  }, [open, bounds, width, maxHeight, placement, align]);
+  }, [open, bounds, width, maxHeight, placement, align, role]);
 
   useEffect(() => {
     if (disabled) setOpen(false);
@@ -176,7 +134,7 @@ export function Popover({
       (
         panel.querySelector<HTMLElement>("input, button:not([disabled])") ??
         panel
-      ).focus();
+      ).focus({ preventScroll: true });
     }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -188,10 +146,10 @@ export function Popover({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [open, !!position, close]);
 
-  // 在菜单内容更新前判定点击位置，保留切换页面的点击路径。
+  // 触发器自己负责切换；在捕获阶段识别浮层外的触摸、鼠标和键盘点击
   useEffect(() => {
     if (!open) return;
-    function handleClick(e: MouseEvent) {
+    function dismissOutside(e: Event) {
       const path = e.composedPath();
       const anchor = containerRef.current;
       const panel = popoverRef.current;
@@ -202,24 +160,31 @@ export function Popover({
         setOpen(false);
       }
     }
-    document.addEventListener("mousedown", handleClick, true);
-    document.addEventListener("click", handleClick, true);
+    document.addEventListener("pointerdown", dismissOutside, true);
+    document.addEventListener("click", dismissOutside, true);
+    document.addEventListener("contextmenu", dismissOutside, true);
+    if (role === "menu")
+      document.addEventListener("focusin", dismissOutside, true);
     return () => {
-      document.removeEventListener("mousedown", handleClick, true);
-      document.removeEventListener("click", handleClick, true);
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      document.removeEventListener("click", dismissOutside, true);
+      document.removeEventListener("contextmenu", dismissOutside, true);
+      document.removeEventListener("focusin", dismissOutside, true);
     };
-  }, [open]);
+  }, [open, role]);
 
   useEffect(() => {
     if (!open || !closeOnScroll) return;
     const handleScroll = (event: Event) => {
-      // 面板内部滚动不影响锚点，外部滚动时关闭以免浮层脱离入口
+      // 只在锚点的滚动容器移动时关闭，避免右侧对话自动滚动打断侧栏操作
+      const anchor = containerRef.current;
       if (
+        anchor &&
         event.target instanceof Node &&
-        popoverRef.current?.contains(event.target)
-      )
-        return;
-      setOpen(false);
+        event.target.contains(anchor)
+      ) {
+        setOpen(false);
+      }
     };
     document.addEventListener("scroll", handleScroll, true);
     return () => document.removeEventListener("scroll", handleScroll, true);
@@ -252,7 +217,7 @@ export function Popover({
               key="popover"
               ref={popoverRef}
               id={popoverId}
-              role={label ? "dialog" : undefined}
+              role={role}
               aria-label={label}
               tabIndex={-1}
               className="z-50"

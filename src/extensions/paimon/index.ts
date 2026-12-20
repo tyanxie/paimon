@@ -1,7 +1,7 @@
 // Pi Extension 入口：连接 Edge、转发事件、接收指令
 
-import { spawnSync } from "child_process";
 import { hostname } from "os";
+import { initialGitDirectory, inspectGitDirectory } from "../../utils/git";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -39,7 +39,10 @@ export default function (pi: ExtensionAPI) {
     10,
   );
 
-  let registered = false;
+  let registeredCwd: string | undefined;
+  let git: ReturnType<typeof initialGitDirectory> | undefined;
+  let gitTimer: ReturnType<typeof setTimeout> | undefined;
+  let gitRevision = 0;
   // 保存最新状态，断线重连后恢复 Hub 中的实例状态
   let currentStatus: InstanceStatus = "idle";
   let latestRunOutcome: SettledOutcome = "completed";
@@ -61,13 +64,7 @@ export default function (pi: ExtensionAPI) {
       // settlement 事件不重放，仅恢复实例当前状态
       client.send({ type: "state", payload: { status: currentStatus } });
     },
-    onDisconnected() {
-      registered = false;
-    },
     onMessage(msg: EdgeToExtensionMessage) {
-      if (msg.type === "registered") {
-        registered = true;
-      }
       handleHubMessage(pi, msg, client, () => currentCtx);
     },
   });
@@ -92,14 +89,45 @@ export default function (pi: ExtensionAPI) {
     if (notify && changed) sendState({ runtimeInfo: next });
   }
 
+  // 合并连续工具消息和最终结算的探测，旧目录或较早请求的结果不能覆盖新状态
+  function refreshGit(cwd: string): void {
+    clearTimeout(gitTimer);
+    const revision = ++gitRevision;
+    gitTimer = setTimeout(async () => {
+      if (!client.connected) return;
+      const next = await inspectGitDirectory(cwd);
+      if (revision !== gitRevision || registeredCwd !== cwd) return;
+      if (
+        git?.gitBranch === next.gitBranch &&
+        git.gitRepoId === next.gitRepoId &&
+        git.gitWorktree === next.gitWorktree
+      )
+        return;
+      git = next;
+      sendState(next);
+    }, 150);
+  }
+
   function sendRegistration(): void {
+    if (!client.connected) return;
     const ctx = currentCtx;
     refreshRuntimeInfo(false);
+    const cwd = ctx?.cwd ?? process.cwd();
+    const restored = cwd === registeredCwd;
+    if (!restored) {
+      clearTimeout(gitTimer);
+      gitRevision++;
+      git = initialGitDirectory(cwd);
+      registeredCwd = cwd;
+    } else {
+      refreshGit(cwd);
+    }
     client.send({
       type: "register",
       payload: {
         hostname: currentHostname,
-        cwd: ctx?.cwd ?? process.cwd(),
+        cwd,
+        restored,
         model: ctx?.model
           ? {
               provider: ctx.model.provider,
@@ -116,7 +144,10 @@ export default function (pi: ExtensionAPI) {
         runtimeInfo,
         availableModels: ctx ? getAvailableModels(ctx) : undefined,
         contextUsage: ctx ? getContextUsageInfo(ctx) : undefined,
-        gitBranch: ctx ? (getGitBranch(ctx.cwd) ?? undefined) : undefined,
+        gitBranch: git?.gitBranch ?? undefined,
+        gitRepoId: git?.gitRepoId ?? undefined,
+        gitRepoName: git?.gitRepoName ?? undefined,
+        gitWorktree: git?.gitWorktree ?? undefined,
         thinkingLevel: ctx?.model?.reasoning
           ? (pi.getThinkingLevel() as ThinkingLevel)
           : undefined,
@@ -191,28 +222,28 @@ export default function (pi: ExtensionAPI) {
     });
   });
 
-  // 每次 message 结束时更新最终结果、上下文使用情况和 git 分支
+  // 工具执行后刷新分支，普通消息不重复启动 Git 进程
   pi.on("message_end", async (event, ctx) => {
     currentCtx = ctx;
     if (event.message.role === "assistant") {
       latestRunOutcome =
         event.message.stopReason === "error" ? "error" : "completed";
     }
+    if (event.message.role === "toolResult") refreshGit(ctx.cwd);
     sendState({
       status: "streaming",
       contextUsage: getContextUsageInfo(ctx),
-      gitBranch: getGitBranch(ctx.cwd),
     });
   });
 
   // 仅有 agent_settled 能保证自动重试、压缩恢复和排队消息均已完成
   pi.on("agent_settled", async (event, ctx) => {
     currentCtx = ctx;
+    refreshGit(ctx.cwd);
     sendState({
       status: "idle",
       settledOutcome: event.aborted ? "aborted" : latestRunOutcome,
       contextUsage: getContextUsageInfo(ctx),
-      gitBranch: getGitBranch(ctx.cwd),
     });
     // 完全空闲后执行 pending session 操作
     setTimeout(() => sessionControlPatch.flush(), 0);
@@ -298,6 +329,8 @@ export default function (pi: ExtensionAPI) {
     runtimeTimer = null;
     currentCtx = null;
     runtimeInfo = undefined;
+    clearTimeout(gitTimer);
+    gitRevision++;
     clearInterval(heartbeatInterval);
     // 如果shutdown原因是进程退出，则主动通知hub进程退出
     if (client.connected && event.reason === "quit") {
@@ -496,20 +529,6 @@ function getContextUsageInfo(ctx: any): ContextUsageInfo | undefined {
     contextWindow: usage.contextWindow,
     percent: usage.percent,
   };
-}
-
-/** 获取当前 git 分支名 */
-function getGitBranch(cwd: string): string | null {
-  try {
-    const result = spawnSync(
-      "git",
-      ["--no-optional-locks", "symbolic-ref", "--quiet", "--short", "HEAD"],
-      { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-    );
-    return result.status === 0 ? result.stdout.trim() || null : null;
-  } catch {
-    return null;
-  }
 }
 
 /** 获取可用模型列表 */

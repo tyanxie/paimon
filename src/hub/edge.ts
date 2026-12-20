@@ -8,20 +8,28 @@ import { randomUUID } from "node:crypto";
 import type {
   InstanceId,
   InstanceInfo,
-  InstanceStatus,
-  SettledOutcome,
-  ModelInfo,
-  ContextUsageInfo,
-  ThinkingLevel,
-  Task,
-  RuntimeInfo,
+  EdgeInstanceRegisterMessage,
+  EdgeInstanceStateMessage,
+  HubEdgesUpdatedMessage,
   EdgeInfo,
   BrowseEntry,
   BrowseResult,
+  GitWorktreesErrorCode,
+  EdgeGitWorktreesResultMessage,
+  GitWorktreesResult,
 } from "../protocol/types";
 import { DEFAULTS } from "../protocol/types";
 import { PendingRequests } from "./pending";
 import * as log from "./logger";
+
+export class GitWorktreesError extends Error {
+  constructor(
+    readonly code: GitWorktreesErrorCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 /** Edge WebSocket 上下文数据 */
 export interface EdgeWsData {
@@ -63,6 +71,8 @@ class HubEdgeRegistry {
   private pendingSpawns = new PendingRequests<InstanceId>();
   /** browse token → pending 记录 */
   private pendingBrowses = new PendingRequests<BrowseResult>();
+  /** git worktrees token → pending 记录 */
+  private pendingGitWorktrees = new PendingRequests<GitWorktreesResult>();
 
   // ─── Edge 管理 ───
 
@@ -128,6 +138,7 @@ class HubEdgeRegistry {
     if (record.graceTimer) return;
 
     record.ws = null;
+    this.broadcastToBrowsers(this.onlineEdgesSnapshot());
     if (record.heartbeatTimer) {
       clearTimeout(record.heartbeatTimer);
       record.heartbeatTimer = undefined;
@@ -176,14 +187,21 @@ class HubEdgeRegistry {
     return this.edges.get(edgeId)?.ws ?? undefined;
   }
 
-  /** 获取所有 Edge 信息 */
-  getAllEdges(): EdgeInfo[] {
-    return Array.from(this.edges.values()).map((r) => r.info);
+  // 宽限期只保留实例，断线的机器不能接收新请求
+  getOnlineEdges(): EdgeInfo[] {
+    return Array.from(this.edges.values())
+      .filter((r) => r.ws !== null)
+      .map((r) => r.info);
+  }
+
+  onlineEdgesSnapshot(): HubEdgesUpdatedMessage {
+    return { type: "edges_updated", payload: { edges: this.getOnlineEdges() } };
   }
 
   /** 通过 ws 查找 edgeId */
   findEdgeByWs(ws: ServerWebSocket<WsData>): string | undefined {
-    return (ws.data as EdgeWsData).edgeId;
+    const id = (ws.data as EdgeWsData).edgeId;
+    return id && this.getEdgeWs(id) === ws ? id : undefined;
   }
 
   // ─── Instance 管理（通过 Edge 间接管理） ───
@@ -192,24 +210,10 @@ class HubEdgeRegistry {
   registerInstance(
     edgeId: string,
     instanceId: InstanceId,
-    payload: {
-      hostname: string;
-      cwd: string;
-      model: ModelInfo;
-      sessionId?: string;
-      sessionName?: string;
-      sessionFile?: string;
-      sessionCreatedAt?: string;
-      pid: number;
-      piVersion?: string;
-      runtimeInfo?: RuntimeInfo;
-      status?: InstanceStatus;
-      availableModels?: ModelInfo[];
-      contextUsage?: ContextUsageInfo;
-      gitBranch?: string;
-      thinkingLevel?: ThinkingLevel;
-      tasks?: Task[];
-    },
+    payload: Omit<
+      EdgeInstanceRegisterMessage["payload"],
+      "instanceId" | "restored"
+    >,
   ): InstanceInfo {
     const now = Date.now();
     const edgeHomedir = this.edges.get(edgeId)?.info.homedir ?? "";
@@ -233,6 +237,9 @@ class HubEdgeRegistry {
       existing.info.availableModels = payload.availableModels;
       existing.info.contextUsage = payload.contextUsage;
       existing.info.gitBranch = payload.gitBranch;
+      existing.info.gitRepoId = payload.gitRepoId;
+      existing.info.gitRepoName = payload.gitRepoName;
+      existing.info.gitWorktree = payload.gitWorktree;
       existing.info.thinkingLevel = payload.thinkingLevel;
       existing.info.tasks = payload.tasks;
       existing.info.lastHeartbeat = now;
@@ -268,6 +275,9 @@ class HubEdgeRegistry {
       availableModels: payload.availableModels,
       contextUsage: payload.contextUsage,
       gitBranch: payload.gitBranch,
+      gitRepoId: payload.gitRepoId,
+      gitRepoName: payload.gitRepoName,
+      gitWorktree: payload.gitWorktree,
       thinkingLevel: payload.thinkingLevel,
       tasks: payload.tasks,
       connectedAt: now,
@@ -305,17 +315,7 @@ class HubEdgeRegistry {
   /** 更新实例状态（Edge 转发） */
   updateInstanceState(
     instanceId: InstanceId,
-    state: {
-      sessionName?: string | null;
-      status?: InstanceStatus;
-      settledOutcome?: SettledOutcome;
-      contextUsage?: ContextUsageInfo;
-      gitBranch?: string | null;
-      model?: ModelInfo;
-      thinkingLevel?: ThinkingLevel | null;
-      tasks?: Task[];
-      runtimeInfo?: RuntimeInfo | null;
-    },
+    state: Omit<EdgeInstanceStateMessage["payload"], "instanceId">,
   ): void {
     const record = this.instances.get(instanceId);
     if (!record) return;
@@ -329,6 +329,11 @@ class HubEdgeRegistry {
     if (state.contextUsage !== undefined)
       record.info.contextUsage = state.contextUsage;
     if (state.gitBranch !== undefined) record.info.gitBranch = state.gitBranch;
+    if (state.gitRepoId !== undefined) record.info.gitRepoId = state.gitRepoId;
+    if (state.gitRepoName !== undefined)
+      record.info.gitRepoName = state.gitRepoName;
+    if (state.gitWorktree !== undefined)
+      record.info.gitWorktree = state.gitWorktree;
     if (state.model !== undefined) record.info.model = state.model;
     if (state.thinkingLevel !== undefined) {
       record.info.thinkingLevel =
@@ -407,6 +412,37 @@ class HubEdgeRegistry {
       this.pendingBrowses.resolve(token, result);
     } else {
       this.pendingBrowses.reject(token, "Browse result missing data");
+    }
+  }
+
+  // ─── Git Worktrees 管理 ───
+
+  registerPendingGitWorktrees(token: string): Promise<GitWorktreesResult> {
+    return this.pendingGitWorktrees.register(
+      token,
+      DEFAULTS.GIT_WORKTREES_TIMEOUT,
+      `Git worktrees timed out (${DEFAULTS.GIT_WORKTREES_TIMEOUT / 1000}s)`,
+    );
+  }
+
+  resolveGitWorktrees({
+    token,
+    result,
+    error,
+    errorCode,
+  }: EdgeGitWorktreesResultMessage["payload"]): void {
+    if (error) {
+      this.pendingGitWorktrees.reject(
+        token,
+        errorCode ? new GitWorktreesError(errorCode, error) : error,
+      );
+    } else if (result) {
+      this.pendingGitWorktrees.resolve(token, result);
+    } else {
+      this.pendingGitWorktrees.reject(
+        token,
+        "Git worktrees result missing data",
+      );
     }
   }
 

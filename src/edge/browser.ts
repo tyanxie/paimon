@@ -3,10 +3,10 @@
 // 解析逻辑：
 // - path 以 "/" 结尾 → parent = path, prefix = ""
 // - 否则 → parent = dirname(path), prefix = basename(path)
-// 过滤：仅目录，排除 "." 和 ".."，prefix 不以 "." 开头时隐藏 dotfiles
+// 过滤：仅目录，prefix 不以 "." 开头时隐藏 dotfiles
 
-import { readdir, stat } from "node:fs/promises";
-import { dirname, basename, isAbsolute } from "node:path";
+import { access, readdir, stat } from "node:fs/promises";
+import { dirname, basename, isAbsolute, join } from "node:path";
 import { DEFAULTS } from "../protocol/types";
 import type { BrowseEntry, BrowseResult } from "../protocol/types";
 
@@ -55,8 +55,6 @@ export async function browsePath(rawPath: string): Promise<BrowseResult> {
   for (const d of dirents) {
     // 仅目录
     if (!d.isDirectory()) continue;
-    // 排除 . 和 ..
-    if (d.name === "." || d.name === "..") continue;
     // dotfile 过滤
     if (!showDotfiles && d.name.startsWith(".")) continue;
     // 前缀匹配
@@ -72,6 +70,21 @@ export async function browsePath(rawPath: string): Promise<BrowseResult> {
   const truncated = entries.length > maxEntries;
   if (truncated) {
     entries.length = maxEntries;
+  }
+
+  // 只检查返回的目录，限制慢挂载上的并发查询；Worktree 的 .git 也可能是文件
+  const batchSize = 16;
+  for (let i = 0; i < entries.length; i += batchSize) {
+    await Promise.all(
+      entries.slice(i, i + batchSize).map(async (entry) => {
+        try {
+          await access(join(parent, entry.name, ".git"));
+          entry.isGit = true;
+        } catch {
+          // 无法确认 Git 标记时仍可浏览目录
+        }
+      }),
+    );
   }
 
   return { parent, entries, truncated };

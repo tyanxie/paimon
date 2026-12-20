@@ -140,6 +140,13 @@ function prepareMainPackage(): void {
   const destProtocol = join(outDir, "src/protocol");
   cpSync(srcProtocol, destProtocol, { recursive: true });
 
+  // Extension 在 Pi 进程中直接加载 Git 探测工具
+  mkdirSync(join(outDir, "src/utils"), { recursive: true });
+  cpSync(
+    join(projectRoot, "src/utils/git.ts"),
+    join(outDir, "src/utils/git.ts"),
+  );
+
   // 拷贝 LICENSE 和 README
   cpSync(join(projectRoot, "LICENSE"), join(outDir, "LICENSE"));
   cpSync(join(projectRoot, "README.md"), join(outDir, "README.md"));
@@ -157,7 +164,14 @@ function prepareMainPackage(): void {
     description: pkg.description,
     license: pkg.license,
     bin: { paimon: "bin/paimon.cjs" },
-    files: ["bin/", "src/extensions/", "src/protocol/", "LICENSE", "README.md"],
+    files: [
+      "bin/",
+      "src/extensions/",
+      "src/protocol/",
+      "src/utils/git.ts",
+      "LICENSE",
+      "README.md",
+    ],
     repository: pkg.repository,
     homepage: pkg.homepage,
     bugs: pkg.bugs,

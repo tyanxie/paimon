@@ -12,7 +12,6 @@ import {
   DEFAULTS,
   type InstanceId,
   type InstanceInfo,
-  type EdgeInstanceRegisterMessage,
 } from "../protocol/types";
 import { isLoopbackHost, nonLoopbackWarning } from "../utils/env";
 import { edgeId } from "./config";
@@ -51,10 +50,14 @@ if (!isLoopbackHost(host)) {
   log.warn(nonLoopbackWarning(host));
 }
 
-function instanceRegistration(info: InstanceInfo): EdgeInstanceRegisterMessage {
-  return {
+// Hub 离线期间新启动的实例，首次上报仍应计入最近使用
+const pendingUsage = new Set<InstanceId>();
+
+function reportInstance(info: InstanceInfo): void {
+  upstream.send({
     type: "instance_register",
     payload: {
+      restored: !pendingUsage.has(info.id),
       instanceId: info.id,
       hostname: info.hostname,
       cwd: info.cwd,
@@ -70,10 +73,14 @@ function instanceRegistration(info: InstanceInfo): EdgeInstanceRegisterMessage {
       availableModels: info.availableModels,
       contextUsage: info.contextUsage,
       gitBranch: info.gitBranch ?? undefined,
+      gitRepoId: info.gitRepoId ?? undefined,
+      gitRepoName: info.gitRepoName ?? undefined,
+      gitWorktree: info.gitWorktree ?? undefined,
       thinkingLevel: info.thinkingLevel,
       tasks: info.tasks,
     },
-  };
+  });
+  pendingUsage.delete(info.id);
 }
 
 // 创建上游 Hub 客户端
@@ -88,7 +95,7 @@ const upstream = new UpstreamClient({
     });
     // 重连后重新上报所有本地实例
     for (const inst of edgeRegistry.getAllInstances()) {
-      upstream.send(instanceRegistration(inst));
+      reportInstance(inst);
     }
   },
   onDisconnected() {
@@ -100,36 +107,18 @@ const upstream = new UpstreamClient({
 });
 
 // 设置 registry 变更回调：实例注册/注销时同步到 Hub
-edgeRegistry.setChangeCallback(
-  (
-    event: "registered" | "updated" | "unregistered",
-    instanceId: InstanceId,
-    info?: InstanceInfo,
-  ) => {
-    if (event === "registered" && info) {
-      sessionList.register(instanceId, info.sessionFile);
-    } else if (event === "unregistered") {
-      sessionList.unregister(instanceId);
-    }
-    if (!upstream.connected) return;
-
-    switch (event) {
-      case "registered": {
-        if (!info) return;
-        upstream.send(instanceRegistration(info));
-        break;
-      }
-      case "unregistered": {
-        upstream.send({
-          type: "instance_quit",
-          payload: { instanceId },
-        });
-        break;
-      }
-      // "updated" 通过 router.ts 中 state 消息直接转发，此处无需额外处理
-    }
-  },
-);
+edgeRegistry.setChangeCallback((event, instanceId, info) => {
+  if ((event === "registered" || event === "restored") && info) {
+    if (event === "registered") pendingUsage.add(instanceId);
+    sessionList.register(instanceId, info.sessionFile);
+    if (upstream.connected) reportInstance(info);
+  } else if (event === "unregistered") {
+    pendingUsage.delete(instanceId);
+    sessionList.unregister(instanceId);
+    if (upstream.connected)
+      upstream.send({ type: "instance_quit", payload: { instanceId } });
+  }
+});
 
 // 启动上游连接
 upstream.connect();
@@ -182,12 +171,12 @@ const server = Bun.serve<EdgeWsData>({
     },
   },
 
-  fetch(req) {
+  fetch() {
     return new Response("Not Found", { status: 404 });
   },
 
   websocket: {
-    open(ws: ServerWebSocket<EdgeWsData>) {
+    open() {
       log.debug("Extension WebSocket opened");
     },
 

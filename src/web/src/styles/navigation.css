@@ -3,8 +3,7 @@
   color: var(--label-secondary);
   transition:
     background-color 150ms ease,
-    color 150ms ease,
-    transform 150ms ease;
+    color 150ms ease;
 }
 
 .navigation-item {
@@ -31,7 +30,8 @@
   }
 }
 
-.navigation-create:active:not(:disabled) {
+.navigation-item:active,
+.sidebar-navigation .ui-button:active:not(:disabled) {
   color: var(--label-primary);
   background: var(--fill-secondary);
 }
@@ -41,9 +41,9 @@
   background: var(--fill-secondary);
 }
 
-.navigation-item:active,
-.navigation-create:active {
-  transform: scale(0.95);
+/* 列表内的辅助按钮仅通过颜色反馈，覆盖通用按钮的按压缩放 */
+.sidebar-layout .ui-button:active:not(:disabled) {
+  transform: none;
 }
 
 .navigation-item:focus-visible,
@@ -75,24 +75,26 @@
   border-radius: var(--radius-control);
 }
 
+.sidebar-edge-header:has(.sidebar-edge-actions[aria-expanded="true"]) {
+  background: var(--fill-quaternary);
+}
+
 .sidebar-edge-toggle {
   background: transparent;
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .sidebar-edge-header {
+    padding-right: 4px;
+  }
   .sidebar-edge-header:hover,
   .instance-row:hover {
     background: var(--fill-quaternary);
   }
 }
 
-.sidebar-edge-header:has(.sidebar-edge-actions[aria-expanded="true"]) {
-  background: var(--fill-quaternary);
-}
-
-.sidebar-edge-header:has(button:active:not([data-react-aria-pressable])),
+.sidebar-edge-header:has(.sidebar-edge-toggle[data-pressed]),
 .instance-row:has(button:active:not([data-react-aria-pressable])),
-.sidebar-edge-header:has(button[data-pressed]),
 .instance-row:has(button[data-pressed]) {
   background: var(--fill-tertiary);
 }
@@ -113,16 +115,51 @@
   min-height: 24px;
 }
 
-.sidebar-edge-actions.ui-button,
-.instance-actions.ui-button {
+.sidebar-edge-actions.ui-button {
   background: transparent;
 }
 
+.sidebar-edge-toggle[aria-expanded="true"] .sidebar-group-chevron {
+  transform: rotate(90deg);
+}
+
+.instance-actions.ui-button {
+  border-radius: 50%;
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .sidebar-edge-actions.ui-button:hover:not(:disabled),
-  .instance-actions.ui-button:hover:not(:disabled) {
-    background: transparent;
+  .sidebar-edge-actions.ui-button:hover:not(:disabled) {
+    color: var(--color-accent);
+  }
+  .instance-actions.ui-button:hover {
+    background: var(--fill-tertiary);
     color: var(--label-primary);
+  }
+}
+
+.sidebar-edge-actions.ui-button[aria-expanded="true"],
+.sidebar-edge-actions.ui-button[aria-busy="true"],
+.sidebar-edge-actions.ui-button:active:not(:disabled),
+.instance-actions.ui-button[aria-expanded="true"],
+.instance-actions.ui-button:active {
+  opacity: 1;
+  color: var(--color-accent);
+  background: var(--fill-secondary);
+}
+
+.instance-action-menu .ui-menu-item[data-pressed] {
+  background: color-mix(in srgb, var(--toast-icon-error) 15%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-edge-header {
+    transition: background-color 150ms ease;
+  }
+  .sidebar-group-chevron {
+    transition: transform 190ms cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+  .sidebar-layout .ui-button {
+    transition-property: background-color, color, opacity;
   }
 }
 
@@ -130,8 +167,9 @@
   background: transparent;
   display: grid;
   grid-template-columns: 8px minmax(0, 1fr);
+  align-items: start;
   column-gap: 8px;
-  padding: 8px 36px 8px 10px;
+  padding: 7px 36px 7px 10px;
 }
 
 .instance-status {
@@ -141,50 +179,20 @@
 .instance-meta {
   display: flex;
   min-width: 0;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
+  gap: 5px;
   margin-top: 2px;
   color: var(--label-secondary);
   font-size: 11px;
-  line-height: 14px;
-}
-
-.instance-directory,
-.instance-model {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 15px;
 }
 
 .instance-directory {
-  flex: 0 1 auto;
-}
-
-.instance-model-group {
-  display: flex;
   min-width: 0;
-  max-width: 100%;
-  flex: 0 0 auto;
-  align-items: baseline;
-  gap: 6px;
-}
-
-/* 按内容保留模型空间，同时避免长模型占满目录所在的辅助行 */
-.instance-directory + .instance-model-group {
-  max-width: 50%;
-}
-
-.instance-model {
-  flex: 0 1 auto;
-}
-
-.instance-meta-separator {
-  flex-shrink: 0;
-}
-
-.instance-progress-track {
-  width: 100%;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -197,6 +205,7 @@
   .instance-row[data-selected] .instance-actions,
   .sidebar-edge-header:hover .sidebar-edge-actions,
   .sidebar-edge-header:focus-within .sidebar-edge-actions,
+  .sidebar-edge-actions[aria-busy="true"],
   .sidebar-edge-actions[aria-expanded="true"] {
     opacity: 1;
   }
@@ -208,8 +217,9 @@
     min-height: 44px;
   }
   .instance-item {
-    padding-right: 48px;
-    padding-block: 10px;
+    padding-right: 54px;
+    min-height: 44px;
+    padding-block: 9px;
   }
   .sidebar-brand,
   .sidebar-edge-toggle {
@@ -217,9 +227,6 @@
   }
   .sidebar-edge-actions.ui-button--icon {
     margin: 10px;
-  }
-  .instance-actions {
-    right: 10px;
   }
   .navigation-item {
     margin: 6px;

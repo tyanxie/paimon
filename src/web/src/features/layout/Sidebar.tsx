@@ -1,25 +1,21 @@
-// 整体玻璃侧栏：全局入口与按 Edge 分组的实例列表
+// 整体玻璃侧栏：全局入口与按工作区分组的实例列表
 
-import { AnimatePresence } from "motion/react";
+import { LazyMotion, domAnimation } from "motion/react";
 import { Button } from "../../components/ui/Button";
-import {
-  useMemo,
-  useState,
-  useRef,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useId,
-} from "react";
+import { Collapsible } from "../../components/ui/Collapsible";
+import { useMemo, useRef, useLayoutEffect, useId } from "react";
 import {
   Settings as SettingsIcon,
   ChevronRight,
   LogOut,
   Plus,
-  Check,
-  Copy,
   Server,
   MoreHorizontal,
+  FolderGit2,
+  Folder,
+  GitBranch,
+  GitCommitHorizontal,
+  LayoutGrid,
 } from "lucide-react";
 import { useNavigate, useLocation } from "react-router";
 import type { InstanceInfo, InstanceId } from "@protocol/types";
@@ -28,20 +24,21 @@ import {
   getInstanceStatusKey,
 } from "../../utils/status";
 import { useLogoSrc } from "../../hooks/useLogoSrc";
+import { useWorkspaces } from "../../stores/useWorkspaces";
+import { WorkspaceLaunchButton } from "../instances/WorkspaceLaunchButton";
 import { useSidebar } from "../../stores/useSidebar";
 import { useWebSocket } from "../../stores/useWebSocket";
-import { Popover } from "../../components/ui/Popover";
 import { MenuItem } from "../../components/ui/MenuItem";
-import {
-  ContextMenu,
-  ContextMenuItem,
-  type ContextMenuPosition,
-} from "../../components/ui/ContextMenu";
+import { Popover } from "../../components/ui/Popover";
 import { useTranslation } from "react-i18next";
 import { PressButton } from "../../components/ui/PressButton";
-import { groupInstancesByEdge } from "../instances/instanceNavigation";
+import {
+  groupInstancesByWorkspace,
+  isDetachedBranch,
+} from "../instances/workspaceGrouping";
 
 interface SidebarProps {
+  mobile: boolean;
   instances: InstanceInfo[];
   selectedId: InstanceId | null;
   onSelect: (id: InstanceId) => void;
@@ -50,6 +47,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({
+  mobile,
   instances,
   selectedId,
   onSelect,
@@ -60,38 +58,18 @@ export function Sidebar({
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const logoSrc = useLogoSrc();
+  const brandLabel = mobile
+    ? t("navigation.home")
+    : t("navigation.backToLaunchpad");
   const sidebarId = useId();
   const instanceListRef = useRef<HTMLDivElement>(null);
-  const collapsedEdges = useSidebar((s) => s.collapsedEdges);
-  const toggleEdge = useSidebar((s) => s.toggleEdge);
+  const collapsedWorkspaces = useSidebar((s) => s.collapsedWorkspaces);
+  const toggleWorkspace = useSidebar((s) => s.toggleWorkspace);
+  const launching = useWorkspaces((s) => Boolean(s.launchingTarget));
   const connectionState = useWebSocket((s) => s.connectionState);
-  const [contextMenu, setContextMenu] = useState<{
-    position: ContextMenuPosition;
-    instanceId: InstanceId;
-  } | null>(null);
-  const [copiedEdgeId, setCopiedEdgeId] = useState<string | null>(null);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(
-    () => () => {
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    },
-    [],
-  );
-
-  const handleCopyEdgeId = useCallback((edgeId: string) => {
-    navigator.clipboard.writeText(edgeId).then(
-      () => {
-        setCopiedEdgeId(edgeId);
-        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = setTimeout(() => setCopiedEdgeId(null), 1500);
-      },
-      () => {},
-    );
-  }, []);
-
-  const edgeGroups = useMemo(
-    () => groupInstancesByEdge(instances),
+  const workspaceGroups = useMemo(
+    () => groupInstancesByWorkspace(instances),
     [instances],
   );
 
@@ -110,7 +88,113 @@ export function Sidebar({
     } else if (selectedRect.bottom > containerRect.bottom) {
       container.scrollTop += selectedRect.bottom - containerRect.bottom;
     }
-  }, [selectedId, collapsedEdges]);
+  }, [selectedId, collapsedWorkspaces]);
+
+  const renderInstanceRow = (instance: InstanceInfo) => {
+    const directory =
+      instance.cwd.split("/").filter(Boolean).pop() || instance.cwd;
+    const name = instance.sessionName || directory;
+    const model =
+      instance.model.name || `${instance.model.provider}/${instance.model.id}`;
+    const statusKey = getInstanceStatusKey(instance.status);
+    const branch = instance.gitBranch || null;
+    const actionsLabel = t("navigation.instanceActions", { name });
+
+    return (
+      <li
+        key={instance.id}
+        data-instance-id={instance.id}
+        className="instance-row relative"
+        data-selected={selectedId === instance.id || undefined}
+      >
+        <PressButton
+          type="button"
+          data-instance-select
+          title={
+            instance.sessionName
+              ? `${instance.sessionName}\n${instance.cwd}\n${model}`
+              : `${instance.cwd}\n${model}`
+          }
+          aria-current={selectedId === instance.id ? "page" : undefined}
+          onAction={() => onSelect(instance.id)}
+          className="instance-item w-full rounded-control text-left"
+        >
+          <span
+            className={`instance-status h-2 w-2 rounded-full ${getInstanceStatusDotClass(instance.status)}`}
+            title={t(statusKey)}
+            aria-hidden="true"
+          />
+          <div className="min-w-0">
+            <div className="truncate text-[14px] font-medium leading-[20px] text-[var(--label-primary)]">
+              {name}
+            </div>
+            <span className="sr-only">{t(statusKey)}</span>
+            {branch && (
+              <div
+                className="instance-meta"
+                title={`${instance.cwd}\n${model}`}
+              >
+                {isDetachedBranch(branch) ? (
+                  <GitCommitHorizontal
+                    size={11}
+                    className="shrink-0 opacity-75"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <GitBranch
+                    size={11}
+                    className="shrink-0 opacity-75"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="instance-directory">{branch}</span>
+              </div>
+            )}
+          </div>
+        </PressButton>
+        <div className="absolute right-1 top-1/2 -translate-y-1/2">
+          <Popover
+            key={pathname}
+            role="menu"
+            label={actionsLabel}
+            width={168}
+            placement="bottom"
+            closeOnScroll
+            trigger={({ open, id }) => (
+              <Button
+                size="icon"
+                type="button"
+                aria-label={actionsLabel}
+                title={actionsLabel}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                aria-controls={open ? id : undefined}
+                className="instance-actions"
+              >
+                <MoreHorizontal size={17} aria-hidden="true" />
+              </Button>
+            )}
+          >
+            {(close) => (
+              <div className="instance-action-menu p-1.5">
+                <MenuItem
+                  role="menuitem"
+                  danger
+                  onAction={() => {
+                    close();
+                    onShutdown(instance.id);
+                  }}
+                >
+                  <LogOut size={16} aria-hidden="true" />
+                  {t("sidebar.shutdown")}
+                </MenuItem>
+              </div>
+            )}
+          </Popover>
+        </div>
+      </li>
+    );
+  };
 
   return (
     <aside className="sidebar-layout select-none glass-panel flex min-h-0 w-full flex-1 flex-col overflow-hidden md:w-[240px] md:flex-none lg:w-[260px]">
@@ -118,9 +202,13 @@ export function Sidebar({
         <button
           type="button"
           onClick={() => navigate("/")}
-          title={t("navigation.home")}
-          aria-label={t("navigation.home")}
-          aria-current={pathname === "/" ? "page" : undefined}
+          title={brandLabel}
+          aria-label={brandLabel}
+          aria-current={
+            pathname === "/" || (!mobile && pathname === "/launchpad")
+              ? "page"
+              : undefined
+          }
           className="sidebar-brand flex min-w-0 flex-1 items-center gap-2 rounded-control text-left"
         >
           <img
@@ -147,9 +235,21 @@ export function Sidebar({
           className="sidebar-navigation flex shrink-0 items-center gap-1"
           aria-label={t("navigation.main")}
         >
+          {mobile && (
+            <Button
+              type="button"
+              size="compact"
+              className="gap-1.5"
+              onClick={() => navigate("/launchpad")}
+            >
+              <LayoutGrid size={16} aria-hidden="true" />
+              {t("navigation.launchpad")}
+            </Button>
+          )}
           <Button
             size="icon"
             type="button"
+            disabled={launching}
             onClick={onNewInstance}
             title={t("sidebar.newInstance")}
             aria-label={t("sidebar.newInstance")}
@@ -176,7 +276,7 @@ export function Sidebar({
       >
         <div
           ref={instanceListRef}
-          className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-2 scrollbar-auto"
+          className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-1 scrollbar-auto"
         >
           {instances.length === 0 ? (
             <div className="px-4 py-12 text-center text-[13px] leading-[20px] text-[var(--label-secondary)]">
@@ -188,213 +288,80 @@ export function Sidebar({
               {t("sidebar.noInstances")}
             </div>
           ) : (
-            edgeGroups.map(([edgeId, groupInstances]) => (
-              <section
-                key={edgeId}
-                className="mb-3"
-                data-edge-id={edgeId}
-                aria-label={edgeId}
-              >
-                <div className="sidebar-edge-header flex items-center gap-1">
-                  <PressButton
-                    aria-expanded={!collapsedEdges[edgeId]}
-                    aria-controls={`${sidebarId}-edge-${encodeURIComponent(edgeId)}`}
-                    aria-label={t("sidebar.toggleMachine", { edgeId })}
-                    title={edgeId}
-                    onAction={() => toggleEdge(edgeId)}
-                    className="sidebar-edge-toggle flex min-w-0 flex-1 items-center gap-1.5 rounded-control px-2 py-1.5 text-left text-[11px] leading-[16px] text-[var(--label-secondary)]"
+            <LazyMotion features={domAnimation}>
+              {workspaceGroups.map((group) => {
+                const collapsed = !!collapsedWorkspaces[group.groupKey];
+                return (
+                  <section
+                    key={group.groupKey}
+                    className="mb-3"
+                    data-workspace-group={group.groupKey}
+                    aria-label={group.displayName}
                   >
-                    <ChevronRight
-                      size={12}
-                      className={`shrink-0 ${collapsedEdges[edgeId] ? "" : "rotate-90"}`}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate">{edgeId}</span>
-                    <span className="shrink-0 tabular-nums">
-                      ({groupInstances.length})
-                    </span>
-                  </PressButton>
-                  <Popover
-                    label={t("sidebar.machineActions", { edgeId })}
-                    placement="bottom"
-                    trigger={({ open, id }) => (
-                      <Button
-                        size="icon"
-                        type="button"
-                        className="sidebar-edge-actions"
-                        aria-label={t("sidebar.machineActions", { edgeId })}
-                        title={t("sidebar.machineActions", { edgeId })}
-                        aria-haspopup="dialog"
-                        aria-expanded={open}
-                        aria-controls={open ? id : undefined}
+                    <div className="sidebar-edge-header flex items-center gap-1">
+                      <PressButton
+                        aria-expanded={!collapsed}
+                        aria-controls={`${sidebarId}-ws-${encodeURIComponent(group.groupKey)}`}
+                        aria-label={t("sidebar.toggleWorkspace", {
+                          name: group.displayName,
+                        })}
+                        title={
+                          group.edgeTag
+                            ? `${group.displayName} @${group.edgeTag}\n${group.primaryCwd}`
+                            : group.primaryCwd
+                        }
+                        onAction={() => toggleWorkspace(group.groupKey)}
+                        className="sidebar-edge-toggle flex min-w-0 flex-1 items-center gap-1.5 rounded-control px-2 py-1.5 text-left text-[11px] leading-[16px] text-[var(--label-secondary)]"
                       >
-                        {copiedEdgeId === edgeId ? (
-                          <Check size={14} aria-hidden="true" />
-                        ) : (
-                          <MoreHorizontal size={14} aria-hidden="true" />
-                        )}
-                      </Button>
-                    )}
-                  >
-                    {(close) => (
-                      <div className="p-2">
-                        <MenuItem
-                          onAction={() => {
-                            handleCopyEdgeId(edgeId);
-                            close();
-                          }}
-                        >
-                          <Copy size={14} aria-hidden="true" />
-                          {t("sidebar.copyMachineId")}
-                        </MenuItem>
-                      </div>
-                    )}
-                  </Popover>
-                </div>
-                <ul
-                  id={`${sidebarId}-edge-${encodeURIComponent(edgeId)}`}
-                  hidden={!!collapsedEdges[edgeId]}
-                  className="space-y-1"
-                >
-                  {groupInstances.map((instance) => {
-                    const directory =
-                      instance.cwd.split("/").filter(Boolean).pop() ||
-                      instance.cwd;
-                    const name = instance.sessionName || directory;
-                    const model =
-                      instance.model.name ||
-                      `${instance.model.provider}/${instance.model.id}`;
-                    const statusKey = getInstanceStatusKey(instance.status);
-                    const percent = instance.contextUsage?.percent;
-                    return (
-                      <li
-                        key={instance.id}
-                        data-instance-id={instance.id}
-                        className="instance-row relative"
-                        data-selected={selectedId === instance.id || undefined}
-                      >
-                        <PressButton
-                          type="button"
-                          data-instance-select
-                          title={
-                            instance.sessionName
-                              ? `${instance.sessionName}\n${instance.cwd}`
-                              : instance.cwd
-                          }
-                          aria-current={
-                            selectedId === instance.id ? "page" : undefined
-                          }
-                          onAction={() => onSelect(instance.id)}
-                          className="instance-item w-full rounded-control text-left"
-                        >
-                          <span
-                            className={`instance-status h-2 w-2 rounded-full ${getInstanceStatusDotClass(instance.status)}`}
-                            title={t(statusKey)}
+                        <ChevronRight
+                          size={12}
+                          className="sidebar-group-chevron shrink-0"
+                          aria-hidden="true"
+                        />
+                        {group.isGit ? (
+                          <FolderGit2
+                            size={12}
+                            className="shrink-0 opacity-80"
                             aria-hidden="true"
                           />
-                          <div className="min-w-0">
-                            <div className="truncate text-[14px] font-medium leading-[20px] text-[var(--label-primary)]">
-                              {name}
-                            </div>
-                            <span className="sr-only">{t(statusKey)}</span>
-                            <div
-                              className="instance-meta"
-                              title={
-                                instance.sessionName
-                                  ? `${instance.cwd}\n${model}`
-                                  : model
-                              }
-                            >
-                              {instance.sessionName && (
-                                <span className="instance-directory">
-                                  {directory}
-                                </span>
-                              )}
-                              <span className="instance-model-group">
-                                {instance.sessionName && (
-                                  <span
-                                    className="instance-meta-separator"
-                                    aria-hidden="true"
-                                  >
-                                    ·
-                                  </span>
-                                )}
-                                <span className="instance-model">{model}</span>
-                              </span>
-                            </div>
-                            {percent != null && percent > 0 && (
-                              <div
-                                className="instance-progress-track mt-1.5 h-[3px] overflow-hidden rounded-full bg-[var(--fill-quaternary)]"
-                                role="progressbar"
-                                aria-label={t("composer.contextUsage")}
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-valuenow={Math.min(
-                                  100,
-                                  Math.max(0, percent),
-                                )}
-                              >
-                                <div
-                                  className="h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none"
-                                  style={{
-                                    width: `${Math.max(2, Math.min(100, percent))}%`,
-                                    backgroundColor:
-                                      percent >= 90
-                                        ? "var(--toast-icon-error)"
-                                        : percent >= 60
-                                          ? "var(--toast-icon-warning)"
-                                          : "var(--toast-icon-success)",
-                                  }}
-                                />
-                              </div>
-                            )}
-                          </div>
-                        </PressButton>
-                        <Button
-                          size="icon"
-                          type="button"
-                          aria-label={t("navigation.instanceActions", { name })}
-                          title={t("navigation.instanceActions", { name })}
-                          className="instance-actions absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center text-[var(--label-secondary)]"
-                          onClick={(event) => {
-                            const rect =
-                              event.currentTarget.getBoundingClientRect();
-                            setContextMenu({
-                              position: { x: rect.left, y: rect.bottom },
-                              instanceId: instance.id,
-                            });
-                          }}
-                        >
-                          <MoreHorizontal size={16} aria-hidden="true" />
-                        </Button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))
+                        ) : (
+                          <Folder
+                            size={12}
+                            className="shrink-0 opacity-80"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="truncate font-medium text-[var(--label-primary)]">
+                          {group.displayName}
+                        </span>
+                        {group.edgeTag && (
+                          <span className="shrink-0 truncate max-w-[68px] text-[10px] text-[var(--label-tertiary)]">
+                            @{group.edgeTag}
+                          </span>
+                        )}
+                        <span className="shrink-0 tabular-nums">
+                          ({group.instances.length})
+                        </span>
+                      </PressButton>
+                      {(!mobile || pathname === "/") && (
+                        <WorkspaceLaunchButton group={group} />
+                      )}
+                    </div>
+                    <Collapsible
+                      id={`${sidebarId}-ws-${encodeURIComponent(group.groupKey)}`}
+                      expanded={!collapsed}
+                    >
+                      <ul className="space-y-1">
+                        {group.instances.map(renderInstanceRow)}
+                      </ul>
+                    </Collapsible>
+                  </section>
+                );
+              })}
+            </LazyMotion>
           )}
         </div>
       </section>
-      <AnimatePresence>
-        {contextMenu && (
-          <ContextMenu
-            key={contextMenu.instanceId}
-            position={contextMenu.position}
-            onClose={() => setContextMenu(null)}
-          >
-            <ContextMenuItem
-              icon={<LogOut size={14} />}
-              label={t("sidebar.shutdown")}
-              danger
-              onClick={() => {
-                onShutdown(contextMenu.instanceId);
-                setContextMenu(null);
-              }}
-            />
-          </ContextMenu>
-        )}
-      </AnimatePresence>
     </aside>
   );
 }

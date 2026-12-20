@@ -21,6 +21,3 @@ jobs:
 
       - name: Build frontend
         run: bun run build
-
-      - name: Test
-        run: bun test

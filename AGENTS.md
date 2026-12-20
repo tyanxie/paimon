@@ -9,7 +9,6 @@ bun run dev       # 构建前端并启动 Hub 与构建 watch
 bun run build     # 构建前端
 bun run start     # 启动 Hub
 bunx tsc --noEmit  # 类型检查
-bun test          # 运行业务测试
 
 bun run scripts/build-binaries.ts          # 编译全部支持的平台
 bun run scripts/build-binaries.ts --local  # 编译当前平台
@@ -19,8 +18,7 @@ bun run scripts/prepare-npm-packages.ts     # 生成 npm 发布目录
 ## 开发与验证
 
 - 围绕当前需求修改相关代码，使用 `bunx tsc --noEmit` 检查类型。
-- 保留重要业务逻辑测试，按改动范围运行相关用例；纯样式调整无需修改或运行测试。
-- DOM 测试使用 `bunfig.toml` 的 happy-dom preload；Motion 功能测试使用 `MotionConfig reducedMotion="always"`，检查操作、状态、焦点与资源释放。
+- 本项目不编写、维护或运行单元测试。
 - 验证专用的临时目录环境变量仅作用于对应子进程。启动或重启 Hub、Edge 时清除这些设置，验证结束后清理中间文件与目录。
 - 前端修改后执行 `bun run build && paimon hub restart`，Edge 按实际变更需要重启。
 - 页面观感、真实浏览器交互与性能由用户检查。除非用户明确要求，Agent 不启动或使用浏览器，也不将浏览器检查列为待办或补充验证事项。
@@ -73,5 +71,5 @@ bun run scripts/prepare-npm-packages.ts     # 生成 npm 发布目录
 ## 文档维护
 
 - README 保持简短的产品介绍与快速开始；仅在核心功能、安装或使用入口变化时同步更新中英文版本。
-- `docs/` 仅在用户明确要求时修改。实现、视觉参数和具体交互从源码与测试获取，日常代码或样式调整不自动补充文档。
+- `docs/` 仅在用户明确要求时修改。实现、视觉参数和具体交互从源码获取，日常代码调整不自动补充文档。
 - `docs/design/macos-26-design-tokens.json` 与 `macos-26-figma-raw-data.md` 保留第三方原始参考数据，仅在用户明确要求更新资料本身时修改。

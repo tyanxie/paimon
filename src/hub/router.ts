@@ -11,8 +11,15 @@ import type {
   InstanceId,
 } from "../protocol/types";
 import { hubRegistry } from "./edge";
+import { hubDb } from "./db";
 import * as log from "./logger";
 import { resolveHistory, resolveSessionList } from "./queries";
+
+export function broadcastWorkspaces() {
+  const payload = hubDb.getWorkspaces();
+  hubRegistry.broadcastToBrowsers({ type: "workspaces_updated", payload });
+  return payload;
+}
 
 /** 处理 Edge 消息 */
 export function handleEdgeMessage(
@@ -41,6 +48,7 @@ export function handleEdgeMessage(
           payload: { edgeId: info.edgeId },
         }),
       );
+      hubRegistry.broadcastToBrowsers(hubRegistry.onlineEdgesSnapshot());
       break;
     }
     case "ping": {
@@ -54,24 +62,18 @@ export function handleEdgeMessage(
     case "instance_register": {
       const edgeId = hubRegistry.findEdgeByWs(ws);
       if (!edgeId) return;
-      hubRegistry.registerInstance(edgeId, msg.payload.instanceId, {
-        hostname: msg.payload.hostname,
-        cwd: msg.payload.cwd,
-        model: msg.payload.model,
-        sessionId: msg.payload.sessionId,
-        sessionName: msg.payload.sessionName,
-        sessionFile: msg.payload.sessionFile,
-        sessionCreatedAt: msg.payload.sessionCreatedAt,
-        pid: msg.payload.pid,
-        piVersion: msg.payload.piVersion,
-        runtimeInfo: msg.payload.runtimeInfo,
-        status: msg.payload.status,
-        availableModels: msg.payload.availableModels,
-        contextUsage: msg.payload.contextUsage,
-        gitBranch: msg.payload.gitBranch,
-        thinkingLevel: msg.payload.thinkingLevel,
-        tasks: msg.payload.tasks,
-      });
+      const { instanceId, restored, ...info } = msg.payload;
+      const previous = hubRegistry.getInstance(instanceId);
+      const used =
+        !restored && (previous?.edgeId !== edgeId || previous.cwd !== info.cwd);
+      hubRegistry.registerInstance(edgeId, instanceId, info);
+      if (used) {
+        hubDb.recordUsage(edgeId, info.cwd, {
+          gitRepoId: info.gitRepoId ?? null,
+          gitRepoName: info.gitRepoName ?? null,
+        });
+        broadcastWorkspaces();
+      }
       break;
     }
     case "instance_event": {
@@ -154,6 +156,10 @@ export function handleEdgeMessage(
       }
       break;
     }
+    case "git_worktrees_result": {
+      hubRegistry.resolveGitWorktrees(msg.payload);
+      break;
+    }
   }
 }
 
@@ -178,8 +184,15 @@ export function handleBrowserMessage(
     }
     case "list": {
       const instances = hubRegistry.getAllInstances();
+      ws.send(JSON.stringify(hubRegistry.onlineEdgesSnapshot()));
       ws.send(
         JSON.stringify({ type: "instance_list", payload: { instances } }),
+      );
+      ws.send(
+        JSON.stringify({
+          type: "workspaces_updated",
+          payload: hubDb.getWorkspaces(),
+        }),
       );
       break;
     }

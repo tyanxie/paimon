@@ -16,7 +16,6 @@ export class HubClient {
   private reconnectTimer: Timer | null = null;
   private onMessage: MessageHandler;
   private onConnected: ConnectionHandler;
-  private onDisconnected: ConnectionHandler;
   private shouldReconnect = true;
   private _connected = false;
 
@@ -24,13 +23,11 @@ export class HubClient {
     port: number;
     onMessage: MessageHandler;
     onConnected: ConnectionHandler;
-    onDisconnected: ConnectionHandler;
   }) {
     // 连接本机 Edge（不再直连 Hub）
     this.url = `ws://localhost:${options.port}/ws/extension`;
     this.onMessage = options.onMessage;
     this.onConnected = options.onConnected;
-    this.onDisconnected = options.onDisconnected;
   }
 
   get connected(): boolean {
@@ -86,13 +83,8 @@ export class HubClient {
       };
 
       this.ws.onclose = () => {
-        const wasConnected = this._connected;
         this._connected = false;
         this.ws = null;
-
-        if (wasConnected) {
-          this.onDisconnected();
-        }
 
         if (this.shouldReconnect) {
           this.scheduleReconnect();

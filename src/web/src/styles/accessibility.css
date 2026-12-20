@@ -27,10 +27,6 @@
   .conversation-thinking-toggle {
     transition: none;
   }
-  .navigation-item:active,
-  .navigation-create:active {
-    transform: none;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .animated-bg,
