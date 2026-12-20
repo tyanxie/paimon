@@ -8,26 +8,35 @@ import { existsSync } from "node:fs";
 import { resolve, dirname, sep } from "node:path";
 import type { ServerWebSocket, Server } from "bun";
 import { randomUUID } from "node:crypto";
-import { DEFAULTS } from "../protocol/types";
+import {
+  DEFAULTS,
+  DIRECTORY_UNAVAILABLE,
+  INVALID_WORKTREE_PATH,
+  type GitWorktreesResult,
+} from "../protocol/types";
 import { isLoopbackHost, nonLoopbackWarning, isCompiled } from "../utils/env";
 import { normalizeBasePath } from "../utils/basePath";
 import { extractToken, verifyAccessToken, isAuthDisabled } from "./auth";
 import {
+  GitWorktreesError,
   hubRegistry,
   type WsData,
   type EdgeWsData,
   type BrowserWsData,
 } from "./edge";
 import {
+  broadcastWorkspaces,
   handleEdgeMessage,
   handleBrowserMessage,
   forwardToEdgeForHttp,
 } from "./router";
 import * as log from "./logger";
 import { handleInstanceQuery } from "./queries";
+import { hubDb } from "./db";
 
 // 路由匹配正则
 const RE_BROWSE = /^\/api\/edges\/([^/]+)\/browse$/;
+const RE_GIT_WORKTREES = /^\/api\/edges\/([^/]+)\/git-worktrees$/;
 const RE_SHUTDOWN = /^\/api\/instance\/([^/]+)\/shutdown$/;
 const RE_INSTANCE_QUERY = /^\/api\/instance\/([^/]+)\/(history|sessions)$/;
 
@@ -179,7 +188,7 @@ const server = Bun.serve<WsData>({
     if (pathname === "/api/edges" && method === "GET") {
       const denied = authenticate(req);
       if (denied) return denied;
-      return Response.json({ edges: hubRegistry.getAllEdges() });
+      return Response.json({ edges: hubRegistry.getOnlineEdges() });
     }
 
     // /api/edges/:edgeId/browse
@@ -188,6 +197,42 @@ const server = Bun.serve<WsData>({
       const denied = authenticate(req);
       if (denied) return denied;
       return handleBrowse(url.searchParams, decodeURIComponent(browseMatch[1]));
+    }
+
+    // /api/edges/:edgeId/git-worktrees
+    const gitWorktreesMatch = pathname.match(RE_GIT_WORKTREES);
+    if (gitWorktreesMatch && method === "GET") {
+      const denied = authenticate(req);
+      if (denied) return denied;
+      return handleGitWorktrees(
+        url.searchParams,
+        decodeURIComponent(gitWorktreesMatch[1]),
+      );
+    }
+
+    // /api/workspaces*
+    if (pathname === "/api/workspaces" && method === "GET") {
+      const denied = authenticate(req);
+      if (denied) return denied;
+      return Response.json(hubDb.getWorkspaces());
+    }
+
+    if (pathname === "/api/workspaces/pin" && method === "POST") {
+      const denied = authenticate(req);
+      if (denied) return denied;
+      return handlePinWorkspace(req);
+    }
+
+    if (pathname === "/api/workspaces/unpin" && method === "POST") {
+      const denied = authenticate(req);
+      if (denied) return denied;
+      return handleUnpinWorkspace(req);
+    }
+
+    if (pathname === "/api/workspaces/recent/remove" && method === "POST") {
+      const denied = authenticate(req);
+      if (denied) return denied;
+      return handleRemoveRecentWorkspace(req);
     }
 
     const queryMatch = pathname.match(RE_INSTANCE_QUERY);
@@ -293,7 +338,7 @@ async function handleSpawnInstance(req: Request): Promise<Response> {
   // 确定目标 Edge
   let edgeId = body.edgeId?.trim();
   if (!edgeId) {
-    const edges = hubRegistry.getAllEdges();
+    const edges = hubRegistry.getOnlineEdges();
     if (edges.length === 0) {
       return Response.json(
         { error: "No edge nodes connected" },
@@ -372,6 +417,123 @@ async function handleBrowse(
   }
 }
 
+async function queryEdgeGitWorktrees(
+  edgeId: string,
+  path: string,
+): Promise<GitWorktreesResult> {
+  const edgeWs = hubRegistry.getEdgeWs(edgeId);
+  if (!edgeWs) {
+    throw new Error(`Edge ${edgeId} is not connected`);
+  }
+  const token = randomUUID();
+  const promise = hubRegistry.registerPendingGitWorktrees(token);
+  edgeWs.send(
+    JSON.stringify({
+      type: "git_worktrees",
+      payload: { path, token },
+    }),
+  );
+  return promise;
+}
+
+async function handleGitWorktrees(
+  searchParams: URLSearchParams,
+  edgeId: string,
+): Promise<Response> {
+  const path = searchParams.get("path");
+  if (!path) {
+    return Response.json(
+      { error: "Query parameter 'path' is required" },
+      { status: 400 },
+    );
+  }
+  if (!hubRegistry.getEdgeWs(edgeId)) {
+    return Response.json(
+      { error: `Edge ${edgeId} is not connected` },
+      { status: 502 },
+    );
+  }
+  try {
+    const result = await queryEdgeGitWorktrees(edgeId, path);
+    return Response.json(result);
+  } catch (err) {
+    if (err instanceof GitWorktreesError) {
+      const status =
+        err.code === DIRECTORY_UNAVAILABLE
+          ? 404
+          : err.code === INVALID_WORKTREE_PATH
+            ? 400
+            : 500;
+      return Response.json({ code: err.code, error: err.message }, { status });
+    }
+    return Response.json({ error: (err as Error).message }, { status: 500 });
+  }
+}
+
+async function parseWorkspaceBody(
+  req: Request,
+): Promise<{ edgeId: string; cwd: string } | Response> {
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+  if (
+    !body ||
+    typeof body !== "object" ||
+    !("edgeId" in body) ||
+    typeof body.edgeId !== "string" ||
+    !body.edgeId.trim() ||
+    !("cwd" in body) ||
+    typeof body.cwd !== "string" ||
+    !body.cwd.trim()
+  ) {
+    return Response.json(
+      { error: "edgeId and cwd are required" },
+      { status: 400 },
+    );
+  }
+  return { edgeId: body.edgeId.trim(), cwd: body.cwd.trim() };
+}
+
+async function handlePinWorkspace(req: Request): Promise<Response> {
+  const parsed = await parseWorkspaceBody(req);
+  if (parsed instanceof Response) return parsed;
+  const { edgeId, cwd } = parsed;
+
+  // 若 Edge 在线，尝试探测 Git 仓库元信息，便于聚合展示
+  let gitMeta;
+  if (hubRegistry.getEdgeWs(edgeId)) {
+    try {
+      const info = await queryEdgeGitWorktrees(edgeId, cwd);
+      gitMeta = {
+        gitRepoId: info.repoId,
+        gitRepoName: info.repoName,
+      };
+    } catch {
+      // Edge 探测失败时不阻断 Pin 操作，沿用已有元信息
+    }
+  }
+
+  const workspace = hubDb.pin(edgeId, cwd, gitMeta);
+  return Response.json({ workspace, ...broadcastWorkspaces() });
+}
+
+async function handleUnpinWorkspace(req: Request): Promise<Response> {
+  const parsed = await parseWorkspaceBody(req);
+  if (parsed instanceof Response) return parsed;
+  hubDb.unpin(parsed.edgeId, parsed.cwd);
+  return Response.json(broadcastWorkspaces());
+}
+
+async function handleRemoveRecentWorkspace(req: Request): Promise<Response> {
+  const parsed = await parseWorkspaceBody(req);
+  if (parsed instanceof Response) return parsed;
+  hubDb.removeRecent(parsed.edgeId, parsed.cwd);
+  return Response.json(broadcastWorkspaces());
+}
+
 log.info(`Hub server listening on http://${host}:${server.port}`);
 
 // 优雅退出
@@ -379,6 +541,7 @@ async function shutdown(signal: string): Promise<never> {
   const t0 = Date.now();
   log.info(`Received ${signal}, shutting down...`);
   await server.stop(true);
+  hubDb.close();
   log.info(`server.stop(true) took ${Date.now() - t0}ms`);
   await log.shutdown();
   process.exit(0);

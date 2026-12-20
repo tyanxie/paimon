@@ -1,25 +1,23 @@
-// 新建实例弹窗：选择 Edge 并持续浏览工作目录，在指定 Edge 上启动 Pi 实例
-
-import { FolderPlus } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+// 新建实例弹窗：选择 Edge 和目录，确认后创建实例
+import { Clock, FolderPlus, Pin } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { InstanceId } from "../../../../protocol/types";
 import { Button } from "../../components/ui/Button";
 import { FormField, SelectField } from "../../components/ui/FormControls";
 import { ModalShell } from "../../components/ui/ModalShell";
 import { StatusMessage } from "../../components/ui/StatusMessage";
-import { authFetch } from "../../utils/authFetch";
-import { isRecord } from "../../utils/typeGuards";
-import { isInstanceCreationEdgesResponse } from "./instanceData";
-import type { InstanceCreationEdge } from "./types";
+import {
+  readLastCreateTarget,
+  useWorkspaces,
+} from "../../stores/useWorkspaces";
 import { DirectoryBrowser } from "./DirectoryBrowser";
-
-// ─── NewInstanceModal ────────────────────────────────────────────────────────
+import type { InstanceCreationEdge } from "./types";
+import { normalizeCwd } from "@protocol/workspace";
+import { useLaunchInstance } from "./useLaunchInstance";
+import { abbreviateHome, formatWorkspaceEntries } from "./workspaceGrouping";
 
 interface NewInstanceModalProps {
   onClose: () => void;
-  /** 创建成功后回调（携带新实例 id） */
-  onCreated: (id: InstanceId) => void;
 }
 
 function getEdgeLabel(edge: InstanceCreationEdge): string {
@@ -28,112 +26,88 @@ function getEdgeLabel(edge: InstanceCreationEdge): string {
     : `${edge.hostname} (${edge.edgeId})`;
 }
 
-export function NewInstanceModal({
-  onClose,
-  onCreated,
-}: NewInstanceModalProps) {
+// 末尾的斜杠让目录浏览器列出子目录，而非按名称前缀搜索
+function directoryPath(path: string): string {
+  return !path || path.endsWith("/") ? path : `${path}/`;
+}
+
+export function NewInstanceModal({ onClose }: NewInstanceModalProps) {
   const { t } = useTranslation();
   const edgeFieldId = useId();
   const pathFieldId = useId();
   const formScrollRef = useRef<HTMLDivElement>(null);
   const [cwd, setCwd] = useState("");
-  const [edges, setEdges] = useState<InstanceCreationEdge[]>([]);
-  const [selectedEdgeId, setSelectedEdgeId] = useState<string>("");
-  const [loadingEdges, setLoadingEdges] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const [requestedEdgeId, setRequestedEdgeId] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { launch, launchingTarget } = useLaunchInstance();
+  const submitting = Boolean(launchingTarget);
+  const edges = useWorkspaces((s) => s.edges);
+  const loadingEdges = edges === undefined;
+  const pinned = useWorkspaces((s) => s.pinned);
+  const recent = useWorkspaces((s) => s.recent);
+  const pinWorkspace = useWorkspaces((s) => s.pinWorkspace);
+  const unpinWorkspace = useWorkspaces((s) => s.unpinWorkspace);
 
-  // 加载可用的 Edge 列表
   useEffect(() => {
-    const controller = new AbortController();
-    authFetch("/api/edges", { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error("Failed to fetch Edge list");
-        return res.json();
-      })
-      .then((value: unknown) => {
-        if (controller.signal.aborted) return;
-        if (!isInstanceCreationEdgesResponse(value)) {
-          throw new Error("Invalid Edge list response");
-        }
-        const edges = value.edges;
-        setEdges(edges);
-        if (edges.length > 0) {
-          setSelectedEdgeId(edges[0].edgeId);
-          const homedir = edges[0].homedir;
-          if (homedir) {
-            const defaultPath = homedir.endsWith("/") ? homedir : homedir + "/";
-            setCwd(defaultPath);
-          }
-        }
-        setLoadingEdges(false);
-      })
-      .catch(() => {
-        if (controller.signal.aborted) return;
-        setLoadingEdges(false);
-        setError(t("newInstance.fetchEdgeError"));
-      });
-    return () => controller.abort();
-  }, []);
+    if (requestedEdgeId || !edges?.length) return;
+    const last = readLastCreateTarget();
+    const edge = edges.find((e) => e.edgeId === last?.edgeId) ?? edges[0];
+    setRequestedEdgeId(edge.edgeId);
+    setCwd(
+      directoryPath(last?.edgeId === edge.edgeId ? last.cwd : edge.homedir),
+    );
+  }, [edges, requestedEdgeId]);
 
-  // Edge 切换时更新默认路径
-  const handleEdgeChange = useCallback(
-    (edgeId: string) => {
-      setSelectedEdgeId(edgeId);
-      setError(null);
-      const edge = edges.find((e) => e.edgeId === edgeId);
-      setCwd(
-        edge?.homedir
-          ? edge.homedir.endsWith("/")
-            ? edge.homedir
-            : edge.homedir + "/"
-          : "",
-      );
-    },
-    [edges],
+  function selectPath(path: string) {
+    setCwd(path);
+    setError(null);
+  }
+
+  // 掉线时保留原机器的输入，但只允许对当前在线的选择执行操作
+  const selectedEdge = edges?.find((edge) => edge.edgeId === requestedEdgeId);
+  const selectedEdgeId = selectedEdge?.edgeId ?? "";
+  const edgePinned = useMemo(
+    () => pinned.filter((w) => w.edgeId === selectedEdgeId),
+    [pinned, selectedEdgeId],
+  );
+  const shortcuts = useMemo(() => {
+    const edgeRecent = recent
+      .filter((w) => w.edgeId === selectedEdgeId)
+      .slice(0, 6);
+    const entries = formatWorkspaceEntries([...edgePinned, ...edgeRecent]);
+    return [
+      {
+        label: t("newInstance.pinnedSection"),
+        icon: Pin,
+        entries: entries.slice(0, edgePinned.length),
+      },
+      {
+        label: t("newInstance.recentSection"),
+        icon: Clock,
+        entries: entries.slice(edgePinned.length),
+      },
+    ].filter((section) => section.entries.length > 0);
+  }, [edgePinned, recent, selectedEdgeId, t]);
+
+  const normalizedInputPath = cwd.trim().startsWith("/")
+    ? normalizeCwd(cwd)
+    : "";
+  const isCurrentPinned = edgePinned.some(
+    (w) => normalizeCwd(w.cwd) === normalizedInputPath,
   );
 
-  const handleSubmit = useCallback(async () => {
-    const trimmed = cwd.trim();
-    if (!trimmed || submitting) return;
-    if (!selectedEdgeId) {
-      setError(t("newInstance.noEdgeSelected"));
-      return;
-    }
-    setSubmitting(true);
+  const canSubmit = Boolean(selectedEdge && cwd.trim() && !submitting);
+  async function handleSubmit() {
+    if (!canSubmit) return;
     setError(null);
-    try {
-      const res = await authFetch("/api/instances", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cwd: trimmed, edgeId: selectedEdgeId }),
-        signal: AbortSignal.timeout(20_000),
-      });
-      const data: unknown = await res.json();
-      const instanceId =
-        isRecord(data) && typeof data.instanceId === "string"
-          ? data.instanceId
-          : null;
-      if (!res.ok || !instanceId) {
-        setError(
-          (isRecord(data) && typeof data.error === "string"
-            ? data.error
-            : "") || t("newInstance.requestFailed", { status: res.status }),
-        );
-        setSubmitting(false);
-        return;
-      }
-      onCreated(instanceId);
-    } catch (err) {
-      const message =
-        err instanceof Error && err.name === "TimeoutError"
-          ? t("newInstance.requestTimeout")
-          : (err instanceof Error ? err.message : "") ||
-            t("newInstance.networkError");
-      setError(message);
-      setSubmitting(false);
-    }
-  }, [cwd, submitting, selectedEdgeId, onCreated, t]);
+    if (await launch(selectedEdgeId, cwd, setError)) onClose();
+  }
+
+  function handleTogglePin() {
+    if (!selectedEdgeId || !normalizedInputPath) return;
+    const toggle = isCurrentPinned ? unpinWorkspace : pinWorkspace;
+    void toggle(selectedEdgeId, normalizedInputPath);
+  }
 
   return (
     <ModalShell
@@ -154,7 +128,7 @@ export function NewInstanceModal({
             variant="primary"
             onClick={handleSubmit}
             loading={submitting}
-            disabled={!cwd.trim() || !selectedEdgeId}
+            disabled={!canSubmit}
           >
             {submitting ? t("newInstance.creating") : t("newInstance.create")}
           </Button>
@@ -179,20 +153,22 @@ export function NewInstanceModal({
                 <StatusMessage compact tone="loading">
                   {t("common.loading")}
                 </StatusMessage>
-              ) : edges.length === 0 ? (
+              ) : !edges?.length ? (
                 <StatusMessage compact tone="error">
-                  {t("newInstance.noEdges")}
+                  {edges === null
+                    ? t("newInstance.fetchEdgeError")
+                    : t("newInstance.noEdges")}
                 </StatusMessage>
-              ) : edges.length === 1 ? (
+              ) : edges.length === 1 && selectedEdge ? (
                 <div
                   id={edgeFieldId}
                   className="ui-form-note truncate"
-                  title={getEdgeLabel(edges[0])}
+                  title={getEdgeLabel(selectedEdge)}
                 >
-                  {edges[0].hostname}
-                  {edges[0].hostname !== edges[0].edgeId && (
+                  {selectedEdge.hostname}
+                  {selectedEdge.hostname !== selectedEdge.edgeId && (
                     <span className="text-[var(--label-tertiary)] ml-1.5">
-                      ({edges[0].edgeId})
+                      ({selectedEdge.edgeId})
                     </span>
                   )}
                 </div>
@@ -200,9 +176,26 @@ export function NewInstanceModal({
                 <SelectField
                   id={edgeFieldId}
                   value={selectedEdgeId}
-                  onChange={(e) => handleEdgeChange(e.target.value)}
+                  onChange={(event) => {
+                    const id = event.target.value;
+                    setRequestedEdgeId(id);
+                    selectPath(
+                      directoryPath(
+                        edges.find((edge) => edge.edgeId === id)?.homedir ?? "",
+                      ),
+                    );
+                  }}
                   disabled={submitting}
                 >
+                  {!selectedEdge && (
+                    <option value="" disabled>
+                      {requestedEdgeId
+                        ? t("newInstance.edgeOffline", {
+                            edge: requestedEdgeId,
+                          })
+                        : t("newInstance.noEdgeSelected")}
+                    </option>
+                  )}
                   {edges.map((edge) => (
                     <option key={edge.edgeId} value={edge.edgeId}>
                       {getEdgeLabel(edge)}
@@ -214,21 +207,63 @@ export function NewInstanceModal({
           </FormField>
         </div>
 
+        {!loadingEdges && shortcuts.length > 0 && (
+          <div className="flex flex-col gap-2 shrink-0">
+            {shortcuts.map(({ label, icon: Icon, entries }) => (
+              <div key={label} className="flex flex-col gap-1">
+                <span className="text-[11px] font-medium text-[var(--label-secondary)]">
+                  {label}
+                </span>
+                <div className="instance-create-shortcuts">
+                  {entries.map(({ record, displayName }) => {
+                    const selected =
+                      normalizedInputPath === normalizeCwd(record.cwd);
+                    return (
+                      <button
+                        key={record.cwd}
+                        type="button"
+                        className="instance-shortcut-chip"
+                        aria-pressed={selected}
+                        data-selected={selected || undefined}
+                        disabled={submitting}
+                        title={abbreviateHome(
+                          record.cwd,
+                          selectedEdge?.homedir,
+                        )}
+                        onClick={() => selectPath(directoryPath(record.cwd))}
+                      >
+                        <Icon
+                          size={11}
+                          className={
+                            record.pinned
+                              ? "shrink-0 text-[var(--color-accent)]"
+                              : "shrink-0 text-[var(--label-tertiary)]"
+                          }
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{displayName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         <DirectoryBrowser
           id={pathFieldId}
-          value={cwd}
-          onChange={(path) => {
-            setCwd(path);
-            setError(null);
-          }}
+          value={selectedEdge ? cwd : ""}
+          onChange={selectPath}
           edgeId={selectedEdgeId}
           scrollContainerRef={formScrollRef}
-          disabled={submitting || loadingEdges}
+          disabled={submitting || loadingEdges || !selectedEdge}
           loadingEdge={loadingEdges}
-          autoFocus={!loadingEdges && edges.length > 0}
+          autoFocus={Boolean(selectedEdge)}
           onSubmit={handleSubmit}
+          isPinned={isCurrentPinned}
+          onTogglePin={handleTogglePin}
         />
-
         {error && (
           <StatusMessage compact tone="error">
             {error}

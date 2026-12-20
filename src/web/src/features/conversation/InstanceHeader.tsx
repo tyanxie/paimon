@@ -1,6 +1,12 @@
 // 实例顶栏内容：标题 + cwd + git 分支 + 右侧操作区（纯内容组件，不感知布局上下文）
 
-import { Check, Folder, GitBranch } from "lucide-react";
+import {
+  Check,
+  Folder,
+  GitBranch,
+  GitCommitHorizontal,
+  GitFork,
+} from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -9,6 +15,10 @@ import {
   useState,
 } from "react";
 import { Button } from "../../components/ui/Button";
+import {
+  abbreviateHome,
+  isDetachedBranch,
+} from "../instances/workspaceGrouping";
 
 interface InstanceHeaderProps {
   title: string;
@@ -16,23 +26,10 @@ interface InstanceHeaderProps {
   cwd?: string;
   /** 所在机器的 home 目录（用于 ~ 缩写） */
   homedir?: string;
+  gitWorktree?: string | null;
   gitBranch?: string | null;
   /** 右侧操作区 */
   actions?: ReactNode;
-}
-
-/** 仅缩写 home 下的子目录，home 自身保留完整路径 */
-function abbreviatePath(fullPath: string, homedir?: string): string {
-  if (
-    homedir &&
-    (fullPath === homedir ||
-      fullPath.startsWith(homedir.endsWith("/") ? homedir : homedir + "/"))
-  ) {
-    const rest = fullPath.slice(homedir.length);
-    if (!rest || rest === "/") return fullPath;
-    return "~" + (rest.startsWith("/") ? rest : "/" + rest);
-  }
-  return fullPath;
 }
 
 /** 中间截断：保留头部和尾部，中间用 … 代替 */
@@ -132,14 +129,16 @@ export function InstanceHeader({
   title,
   cwd,
   homedir,
+  gitWorktree,
   gitBranch,
   actions,
 }: InstanceHeaderProps) {
-  const displayPath = cwd ? abbreviatePath(cwd, homedir) : null;
+  const displayPath = cwd ? abbreviateHome(cwd, homedir) : null;
 
   // 监听元信息行宽度，动态计算可容纳字符数并做中间截断
   const metaRef = useRef<HTMLDivElement>(null);
   const [truncatedPath, setTruncatedPath] = useState(displayPath);
+  const [truncatedWorktree, setTruncatedWorktree] = useState(gitWorktree);
   const [truncatedBranch, setTruncatedBranch] = useState(gitBranch);
 
   const recalculate = useCallback(() => {
@@ -149,24 +148,47 @@ export function InstanceHeader({
     if (totalWidth <= 0) return;
 
     // 可用总字符空间（扣除 icon 和 gap）
-    const itemCount = (displayPath ? 1 : 0) + (gitBranch ? 1 : 0);
+    const itemCount =
+      (displayPath ? 1 : 0) + (gitWorktree ? 1 : 0) + (gitBranch ? 1 : 0);
+    if (itemCount === 0) return;
     const fixedPx = itemCount * ICON_SPACE_PX + (itemCount - 1) * GAP_PX;
     const availableChars = Math.floor((totalWidth - fixedPx) / CHAR_WIDTH_PX);
 
-    if (displayPath && gitBranch) {
+    if (displayPath && gitWorktree && gitBranch) {
+      const pathChars = Math.max(8, Math.floor(availableChars * 0.45));
+      const wtChars = Math.max(6, Math.floor(availableChars * 0.25));
+      const branchChars = Math.max(6, availableChars - pathChars - wtChars);
+      setTruncatedPath(truncatePath(displayPath, pathChars));
+      setTruncatedWorktree(middleTruncate(gitWorktree, wtChars));
+      setTruncatedBranch(middleTruncate(gitBranch, branchChars));
+    } else if (displayPath && gitBranch) {
       // 按 6:4 分配，目录名优先
       const pathChars = Math.max(10, Math.floor(availableChars * 0.6));
       const branchChars = Math.max(8, availableChars - pathChars);
       setTruncatedPath(truncatePath(displayPath, pathChars));
       setTruncatedBranch(middleTruncate(gitBranch, branchChars));
+    } else if (displayPath && gitWorktree) {
+      const pathChars = Math.max(10, Math.floor(availableChars * 0.6));
+      const wtChars = Math.max(6, availableChars - pathChars);
+      setTruncatedPath(truncatePath(displayPath, pathChars));
+      setTruncatedWorktree(middleTruncate(gitWorktree, wtChars));
+    } else if (gitWorktree && gitBranch) {
+      const wtChars = Math.max(6, Math.floor(availableChars * 0.45));
+      const branchChars = Math.max(6, availableChars - wtChars);
+      setTruncatedWorktree(middleTruncate(gitWorktree, wtChars));
+      setTruncatedBranch(middleTruncate(gitBranch, branchChars));
     } else if (displayPath) {
       setTruncatedPath(truncatePath(displayPath, Math.max(10, availableChars)));
+    } else if (gitWorktree) {
+      setTruncatedWorktree(
+        middleTruncate(gitWorktree, Math.max(6, availableChars)),
+      );
     } else if (gitBranch) {
       setTruncatedBranch(
         middleTruncate(gitBranch, Math.max(8, availableChars)),
       );
     }
-  }, [displayPath, gitBranch]);
+  }, [displayPath, gitWorktree, gitBranch]);
 
   useEffect(() => {
     const el = metaRef.current;
@@ -177,12 +199,13 @@ export function InstanceHeader({
     return () => observer.disconnect();
   }, [recalculate]);
 
-  // displayPath / gitBranch 变化时同步更新
+  // displayPath / gitWorktree / gitBranch 变化时同步更新
   useEffect(() => {
     setTruncatedPath(displayPath);
+    setTruncatedWorktree(gitWorktree);
     setTruncatedBranch(gitBranch);
     recalculate();
-  }, [displayPath, gitBranch, recalculate]);
+  }, [displayPath, gitWorktree, gitBranch, recalculate]);
 
   return (
     <div className="flex min-h-[44px] min-w-0 w-full flex-1 items-center justify-between gap-3">
@@ -190,7 +213,7 @@ export function InstanceHeader({
         <div className="truncate text-[14px] leading-[20px] font-medium text-[var(--label-primary)] select-text">
           {title}
         </div>
-        {(displayPath || gitBranch) && (
+        {(displayPath || gitWorktree || gitBranch) && (
           <div
             ref={metaRef}
             className="mt-0.5 flex min-w-0 items-center gap-2 text-[11px] leading-[14px] text-[var(--label-secondary)]"
@@ -204,10 +227,24 @@ export function InstanceHeader({
                 title={cwd}
               />
             )}
+            {truncatedWorktree && (
+              <CopyableInfo
+                key={`wt:${gitWorktree}`}
+                icon={<GitFork size={11} />}
+                text={truncatedWorktree}
+                copyText={gitWorktree!}
+              />
+            )}
             {truncatedBranch && (
               <CopyableInfo
                 key={gitBranch}
-                icon={<GitBranch size={11} />}
+                icon={
+                  isDetachedBranch(gitBranch) ? (
+                    <GitCommitHorizontal size={11} />
+                  ) : (
+                    <GitBranch size={11} />
+                  )
+                }
                 text={truncatedBranch}
                 copyText={gitBranch!}
               />

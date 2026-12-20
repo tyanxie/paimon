@@ -1,5 +1,12 @@
 import type { BrowseResult } from "@protocol/types";
-import { ChevronRight, ChevronUp, Folder } from "lucide-react";
+import {
+  ChevronRight,
+  ChevronUp,
+  Folder,
+  FolderGit2,
+  Pin,
+  PinOff,
+} from "lucide-react";
 import {
   useEffect,
   useRef,
@@ -27,6 +34,8 @@ interface DirectoryBrowserProps {
   loadingEdge?: boolean;
   autoFocus?: boolean;
   onSubmit?: () => void;
+  isPinned?: boolean;
+  onTogglePin?: () => void;
 }
 
 type DirectoryState = {
@@ -48,6 +57,8 @@ export function DirectoryBrowser({
   loadingEdge = false,
   autoFocus = false,
   onSubmit,
+  isPinned = false,
+  onTogglePin,
 }: DirectoryBrowserProps) {
   const { t } = useTranslation();
   const [state, setState] = useState<DirectoryState | null>(null);
@@ -199,35 +210,68 @@ export function DirectoryBrowser({
   return (
     <div className="instance-directory-browser">
       <FormField label={t("newInstance.workingDir")} htmlFor={id}>
-        <TextField
-          id={id}
-          ref={inputRef}
-          type="text"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
-            if (
-              directoryCount > 0 &&
-              (event.key === "ArrowDown" || event.key === "ArrowUp")
-            ) {
-              event.preventDefault();
-              focusDirectory(
-                event.key === "ArrowDown" ? 0 : directoryCount - 1,
-              );
-            } else if (event.key === "Enter") {
-              event.preventDefault();
-              onSubmit?.();
-            }
-          }}
-          aria-controls={`${id}-directories`}
-          placeholder={t("newInstance.pathPlaceholder")}
-          disabled={disabled}
-          spellCheck={false}
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-        />
+        <div className="flex items-center gap-1.5">
+          <TextField
+            id={id}
+            ref={inputRef}
+            type="text"
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (
+                directoryCount > 0 &&
+                (event.key === "ArrowDown" || event.key === "ArrowUp")
+              ) {
+                event.preventDefault();
+                focusDirectory(
+                  event.key === "ArrowDown" ? 0 : directoryCount - 1,
+                );
+              } else if (event.key === "Enter") {
+                event.preventDefault();
+                onSubmit?.();
+              }
+            }}
+            aria-controls={`${id}-directories`}
+            placeholder={t("newInstance.pathPlaceholder")}
+            disabled={disabled}
+            spellCheck={false}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            className="flex-1 min-w-0"
+          />
+          {onTogglePin && (
+            <Button
+              size="icon"
+              type="button"
+              disabled={disabled || !edgeId || !validPath}
+              onClick={onTogglePin}
+              title={
+                isPinned
+                  ? t("newInstance.unpinDirectory")
+                  : t("newInstance.pinDirectory")
+              }
+              aria-label={
+                isPinned
+                  ? t("newInstance.unpinDirectory")
+                  : t("newInstance.pinDirectory")
+              }
+              aria-pressed={isPinned}
+              className={
+                isPinned
+                  ? "shrink-0 text-[var(--color-accent)]"
+                  : "shrink-0 text-[var(--label-secondary)]"
+              }
+            >
+              {isPinned ? (
+                <PinOff size={16} aria-hidden="true" />
+              ) : (
+                <Pin size={16} aria-hidden="true" />
+              )}
+            </Button>
+          )}
+        </div>
       </FormField>
 
       <div
@@ -295,11 +339,19 @@ export function DirectoryBrowser({
             onFocus={() => setFocusedEntry({ edgeId, path, name: entry.name })}
             onAction={() => navigateTo(result.parent + entry.name + "/")}
           >
-            <Folder
-              size={16}
-              className="shrink-0 text-[var(--label-tertiary)]"
-              aria-hidden="true"
-            />
+            {entry.isGit ? (
+              <FolderGit2
+                size={16}
+                className="shrink-0 text-[var(--color-accent)] opacity-80"
+                aria-hidden="true"
+              />
+            ) : (
+              <Folder
+                size={16}
+                className="shrink-0 text-[var(--label-tertiary)]"
+                aria-hidden="true"
+              />
+            )}
             <span className="min-w-0 flex-1 truncate">{entry.name}</span>
             <ChevronRight
               size={14}

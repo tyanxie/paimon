@@ -38,39 +38,21 @@ export class PendingRequests<T> {
     });
   }
 
-  /**
-   * 以成功结果解决一个 pending 请求。
-   * @returns 是否找到并解决了对应的 pending
-   */
-  resolve(token: string, result: T): boolean {
-    const p = this.map.get(token);
-    if (!p) return false;
-    clearTimeout(p.timer);
+  private take(token: string) {
+    const pending = this.map.get(token);
+    if (!pending) return;
+    clearTimeout(pending.timer);
     this.map.delete(token);
-    p.resolve(result);
-    return true;
+    return pending;
   }
 
-  /**
-   * 以错误拒绝一个 pending 请求。
-   * @returns 是否找到并拒绝了对应的 pending
-   */
-  reject(token: string, error: string): boolean {
-    const p = this.map.get(token);
-    if (!p) return false;
-    clearTimeout(p.timer);
-    this.map.delete(token);
-    p.reject(new Error(error));
-    return true;
+  resolve(token: string, result: T): void {
+    this.take(token)?.resolve(result);
   }
 
-  /** 检查某个 token 是否仍在等待中 */
-  has(token: string): boolean {
-    return this.map.has(token);
-  }
-
-  /** 当前等待中的请求数 */
-  get size(): number {
-    return this.map.size;
+  reject(token: string, error: string | Error): void {
+    this.take(token)?.reject(
+      typeof error === "string" ? new Error(error) : error,
+    );
   }
 }

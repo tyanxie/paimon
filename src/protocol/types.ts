@@ -100,6 +100,12 @@ export interface InstanceInfo {
   contextUsage?: ContextUsageInfo;
   /** Git 分支名（null = 非 git 仓库, "detached" = detached HEAD） */
   gitBranch?: string | null;
+  /** 规范化后的 Git common-dir 标识（同一仓库及其 worktree 相同） */
+  gitRepoId?: string | null;
+  /** Git 主仓库目录名 */
+  gitRepoName?: string | null;
+  /** 若当前处于独立 worktree 中，则为 worktree 目录名 */
+  gitWorktree?: string | null;
   /** 可用模型列表 */
   availableModels?: ModelInfo[];
   /** 当前思考等级（模型不支持 reasoning 时不存在） */
@@ -170,6 +176,8 @@ export interface ExtQuitMessage {
 export interface ExtRegisterMessage {
   type: "register";
   payload: {
+    /** 同一 Pi 进程恢复原目录时不刷新最近使用 */
+    restored?: boolean;
     /** 主机名 */
     hostname: string;
     cwd: string;
@@ -189,6 +197,12 @@ export interface ExtRegisterMessage {
     contextUsage?: ContextUsageInfo;
     /** Git 分支 */
     gitBranch?: string;
+    /** Git common-dir 标识 */
+    gitRepoId?: string;
+    /** Git 主仓库名称 */
+    gitRepoName?: string;
+    /** Git worktree 名称 */
+    gitWorktree?: string;
     /** 当前思考等级（模型支持 reasoning 时） */
     thinkingLevel?: ThinkingLevel;
     /**
@@ -258,6 +272,12 @@ export interface ExtStateMessage {
     contextUsage?: ContextUsageInfo;
     /** Git 分支名 */
     gitBranch?: string | null;
+    /** Git common-dir 标识 */
+    gitRepoId?: string | null;
+    /** Git 主仓库名称 */
+    gitRepoName?: string | null;
+    /** Git worktree 名称 */
+    gitWorktree?: string | null;
     /** 模型变更 */
     model?: ModelInfo;
     /** 思考等级变更（null = 清除，模型不支持 reasoning 时） */
@@ -540,7 +560,14 @@ export type HubToBrowserMessage =
   | HubInstanceUpdateMessage
   | HubForwardedEventMessage
   | HubInstanceErrorMessage
-  | HubErrorMessage;
+  | HubErrorMessage
+  | HubEdgesUpdatedMessage
+  | HubWorkspacesUpdatedMessage;
+
+export interface HubEdgesUpdatedMessage {
+  type: "edges_updated";
+  payload: { edges: EdgeInfo[] };
+}
 
 /** 实例列表 */
 export interface HubInstanceListMessage {
@@ -623,7 +650,8 @@ export type EdgeToHubMessage =
   | EdgeInstanceErrorMessage
   | EdgeInstanceQuitMessage
   | EdgeSpawnResultMessage
-  | EdgeBrowseResultMessage;
+  | EdgeBrowseResultMessage
+  | EdgeGitWorktreesResultMessage;
 
 /** Edge 自身注册 */
 export interface EdgeRegisterMessage {
@@ -640,6 +668,8 @@ export interface EdgeRegisterMessage {
 export interface EdgeInstanceRegisterMessage {
   type: "instance_register";
   payload: {
+    /** Edge 或 Pi 连接恢复时仅同步实例，不重复记录目录使用 */
+    restored?: boolean;
     instanceId: InstanceId;
     hostname: string;
     cwd: string;
@@ -656,6 +686,9 @@ export interface EdgeInstanceRegisterMessage {
     availableModels?: ModelInfo[];
     contextUsage?: ContextUsageInfo;
     gitBranch?: string;
+    gitRepoId?: string;
+    gitRepoName?: string;
+    gitWorktree?: string;
     thinkingLevel?: ThinkingLevel;
     tasks?: Task[];
   };
@@ -683,6 +716,9 @@ export interface EdgeInstanceStateMessage {
     settledOutcome?: SettledOutcome;
     contextUsage?: ContextUsageInfo;
     gitBranch?: string | null;
+    gitRepoId?: string | null;
+    gitRepoName?: string | null;
+    gitWorktree?: string | null;
     model?: ModelInfo;
     thinkingLevel?: ThinkingLevel | null;
     tasks?: Task[];
@@ -750,6 +786,8 @@ export interface EdgeBrowseResultMessage {
 export interface BrowseEntry {
   /** 目录名 */
   name: string;
+  /** 是否检测到 .git（目录或 worktree 文件） */
+  isGit?: boolean;
 }
 
 /** 目录浏览结果 */
@@ -760,6 +798,63 @@ export interface BrowseResult {
   entries: BrowseEntry[];
   /** 是否因数量限制而截断 */
   truncated: boolean;
+}
+
+/** Git Worktree 单项信息 */
+export interface GitWorktreeItem {
+  /** 工作区绝对路径 */
+  path: string;
+  /** 工作区目录名 */
+  name: string;
+  /** 当前分支名，detached HEAD 显示 HEAD@短哈希，无分支信息为 null */
+  branch: string | null;
+  /** 是否为主仓库工作区 */
+  isMain: boolean;
+}
+
+/** Git Worktrees 列表探测结果 */
+export interface GitWorktreesResult {
+  repoId: string | null;
+  repoName: string | null;
+  worktrees: GitWorktreeItem[];
+}
+
+export const INVALID_WORKTREE_PATH = "INVALID_WORKTREE_PATH";
+export const DIRECTORY_UNAVAILABLE = "DIRECTORY_UNAVAILABLE";
+export type GitWorktreesErrorCode =
+  | typeof INVALID_WORKTREE_PATH
+  | typeof DIRECTORY_UNAVAILABLE;
+
+/** Edge 返回 Git Worktrees 探测结果 */
+export interface EdgeGitWorktreesResultMessage {
+  type: "git_worktrees_result";
+  payload: {
+    token: string;
+    result?: GitWorktreesResult;
+    error?: string;
+    errorCode?: GitWorktreesErrorCode;
+  };
+}
+
+/** 工作区持久记录（Hub SQLite） */
+export interface WorkspaceRecord {
+  id: number;
+  edgeId: string;
+  cwd: string;
+  pinned: boolean;
+  pinnedAt: number | null;
+  gitRepoId: string | null;
+  gitRepoName: string | null;
+  lastUsedAt: number;
+}
+
+/** 工作区列表更新广播（Hub → Browser） */
+export interface HubWorkspacesUpdatedMessage {
+  type: "workspaces_updated";
+  payload: {
+    pinned: WorkspaceRecord[];
+    recent: WorkspaceRecord[];
+  };
 }
 
 // ============================================================
@@ -781,7 +876,8 @@ export type HubToEdgeMessage =
   | HubEdgeNewSessionMessage
   | HubEdgeSwitchSessionMessage
   | HubEdgeSpawnMessage
-  | HubEdgeBrowseMessage;
+  | HubEdgeBrowseMessage
+  | HubEdgeGitWorktreesMessage;
 
 /** Edge 注册确认 */
 export interface HubEdgeRegisteredMessage {
@@ -903,6 +999,15 @@ export interface HubEdgeBrowseMessage {
   };
 }
 
+/** Hub 让 Edge 探测指定路径的 Git Worktrees */
+export interface HubEdgeGitWorktreesMessage {
+  type: "git_worktrees";
+  payload: {
+    path: string;
+    token: string;
+  };
+}
+
 // ============================================================
 // Edge 信息（Hub 侧存储 + 广播给 Browser）
 // ============================================================
@@ -995,6 +1100,10 @@ export const DEFAULTS = {
   EDGE_HUB_URL: "ws://127.0.0.1:8080" as string,
   /** 目录浏览请求超时 (ms) */
   BROWSE_TIMEOUT: 5_000,
+  /** Git worktrees 探测超时 (ms) */
+  GIT_WORKTREES_TIMEOUT: 5_000,
+  /** 最近工作区最大保留数量 */
+  RECENT_WORKSPACES_LIMIT: 15,
   /** 历史与会话列表查询超时 (ms) */
   INSTANCE_QUERY_TIMEOUT: 10_000,
   /** 目录浏览最大返回条目数 */

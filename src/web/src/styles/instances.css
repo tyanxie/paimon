@@ -161,3 +161,229 @@
     overflow: visible;
   }
 }
+
+/* 新建弹窗快捷目录芯片 */
+.instance-create-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.instance-shortcut-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: min(100%, 220px);
+  min-height: 28px;
+  padding: 4px 9px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--label-primary);
+  border-radius: var(--radius-control);
+  border: 0.5px solid var(--separator);
+  background: var(--fill-card);
+  overflow: hidden;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.instance-shortcut-chip[data-selected] {
+  border-color: var(--color-accent);
+  background: var(--fill-tertiary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .instance-shortcut-chip:hover:not(:disabled) {
+    background: var(--fill-secondary);
+    color: var(--label-primary);
+  }
+}
+
+/* 首页 Launchpad */
+.launchpad-container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 20px 24px 32px;
+}
+
+.launchpad-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 0.5px solid var(--separator);
+}
+
+.launchpad-section-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--label-secondary);
+}
+
+.launchpad-empty-box {
+  padding: 24px 20px;
+  text-align: center;
+}
+
+.launchpad-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.launchpad-card {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+}
+
+.launchpad-card-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.launchpad-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--label-secondary);
+}
+
+.launchpad-edge-badge {
+  color: var(--label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.launchpad-edge-badge[data-offline] {
+  opacity: 0.55;
+}
+
+.launchpad-icon-btn.ui-button--icon {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.launchpad-worktree-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: var(--radius-control);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--label-secondary);
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.launchpad-worktree-toggle[aria-expanded="true"] {
+  background: var(--fill-tertiary);
+  color: var(--label-primary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .launchpad-worktree-toggle:hover {
+    background: var(--fill-secondary);
+    color: var(--label-primary);
+  }
+}
+
+.launchpad-worktree-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--separator);
+}
+
+.launchpad-worktree-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 4px 6px;
+  border-radius: var(--radius-control);
+  transition: background-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .launchpad-worktree-row:hover {
+    background: var(--fill-quaternary);
+  }
+}
+
+.launchpad-recent-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.launchpad-recent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 0.5px solid var(--separator);
+  transition: background-color 150ms ease;
+}
+
+.launchpad-recent-row:last-child {
+  border-bottom: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .launchpad-recent-row:hover {
+    background: var(--fill-quaternary);
+  }
+}
+
+@media (pointer: coarse) {
+  .launchpad-icon-btn.ui-button--icon {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+  }
+  .launchpad-worktree-toggle {
+    height: 36px;
+    padding: 0 9px;
+  }
+  .instance-shortcut-chip {
+    min-height: 36px;
+  }
+}
+
+@media (max-width: 639px) {
+  .launchpad-container {
+    padding: 14px 14px 24px;
+    gap: 18px;
+  }
+}

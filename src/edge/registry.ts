@@ -9,12 +9,8 @@ import type { ServerWebSocket } from "bun";
 import type {
   InstanceId,
   InstanceInfo,
-  InstanceStatus,
-  ModelInfo,
-  ContextUsageInfo,
-  ThinkingLevel,
-  Task,
-  RuntimeInfo,
+  ExtRegisterMessage,
+  ExtStateMessage,
 } from "../protocol/types";
 import { DEFAULTS } from "../protocol/types";
 import { edgeId } from "./config";
@@ -39,8 +35,8 @@ function computeInstanceId(hostname: string, pid: number): InstanceId {
   return createHash("md5").update(`${hostname}:${pid}`).digest("hex");
 }
 
-export type InstanceChangeCallback = (
-  event: "registered" | "updated" | "unregistered",
+type InstanceChangeCallback = (
+  event: "registered" | "restored" | "unregistered",
   instanceId: InstanceId,
   info?: InstanceInfo,
 ) => void;
@@ -63,24 +59,8 @@ class EdgeRegistry {
   /** 注册实例（新注册或重连复用） */
   register(
     ws: ServerWebSocket<EdgeWsData>,
-    payload: {
-      hostname: string;
-      cwd: string;
-      model: ModelInfo;
-      sessionId?: string;
-      sessionName?: string;
-      sessionFile?: string;
-      sessionCreatedAt?: string;
-      pid: number;
-      piVersion?: string;
-      runtimeInfo?: RuntimeInfo;
-      availableModels?: ModelInfo[];
-      contextUsage?: ContextUsageInfo;
-      gitBranch?: string;
-      thinkingLevel?: ThinkingLevel;
-      tasks?: Task[];
-    },
-  ): { instanceId: InstanceId; isReconnect: boolean } {
+    payload: ExtRegisterMessage["payload"],
+  ): InstanceId {
     const id = computeInstanceId(payload.hostname, payload.pid);
     const now = Date.now();
     const existing = this.instances.get(id);
@@ -95,6 +75,7 @@ class EdgeRegistry {
         existing.ws.close(1000, "Replaced by new connection");
       }
 
+      const sameDirectory = existing.info.cwd === payload.cwd;
       existing.ws = ws;
       existing.info.hostname = payload.hostname;
       existing.info.cwd = payload.cwd;
@@ -110,6 +91,9 @@ class EdgeRegistry {
       existing.info.availableModels = payload.availableModels;
       existing.info.contextUsage = payload.contextUsage;
       existing.info.gitBranch = payload.gitBranch;
+      existing.info.gitRepoId = payload.gitRepoId;
+      existing.info.gitRepoName = payload.gitRepoName;
+      existing.info.gitWorktree = payload.gitWorktree;
       existing.info.thinkingLevel = payload.thinkingLevel;
       existing.info.tasks = payload.tasks;
       existing.info.lastHeartbeat = now;
@@ -123,8 +107,12 @@ class EdgeRegistry {
         `Instance reconnected: ${id} (pid: ${payload.pid}, model: ${payload.model.provider}/${payload.model.id})`,
       );
 
-      this.onChange?.("registered", id, existing.info);
-      return { instanceId: id, isReconnect: true };
+      this.onChange?.(
+        sameDirectory ? "restored" : "registered",
+        id,
+        existing.info,
+      );
+      return id;
     }
 
     // 全新实例
@@ -146,6 +134,9 @@ class EdgeRegistry {
       availableModels: payload.availableModels,
       contextUsage: payload.contextUsage,
       gitBranch: payload.gitBranch,
+      gitRepoId: payload.gitRepoId,
+      gitRepoName: payload.gitRepoName,
+      gitWorktree: payload.gitWorktree,
       thinkingLevel: payload.thinkingLevel,
       tasks: payload.tasks,
       connectedAt: now,
@@ -160,8 +151,8 @@ class EdgeRegistry {
       `Instance registered: ${id} (pid: ${payload.pid}, cwd: ${payload.cwd}, model: ${payload.model.provider}/${payload.model.id})`,
     );
 
-    this.onChange?.("registered", id, info);
-    return { instanceId: id, isReconnect: false };
+    this.onChange?.(payload.restored ? "restored" : "registered", id, info);
+    return id;
   }
 
   /** ws 断开时启动 grace period */
@@ -211,19 +202,7 @@ class EdgeRegistry {
   }
 
   /** 更新实例状态 */
-  updateState(
-    id: InstanceId,
-    state: {
-      sessionName?: string | null;
-      status?: InstanceStatus;
-      contextUsage?: ContextUsageInfo;
-      gitBranch?: string | null;
-      model?: ModelInfo;
-      thinkingLevel?: ThinkingLevel | null;
-      tasks?: Task[];
-      runtimeInfo?: RuntimeInfo | null;
-    },
-  ): void {
+  updateState(id: InstanceId, state: ExtStateMessage["payload"]): void {
     const record = this.instances.get(id);
     if (!record) return;
 
@@ -236,13 +215,16 @@ class EdgeRegistry {
     if (state.contextUsage !== undefined)
       record.info.contextUsage = state.contextUsage;
     if (state.gitBranch !== undefined) record.info.gitBranch = state.gitBranch;
+    if (state.gitRepoId !== undefined) record.info.gitRepoId = state.gitRepoId;
+    if (state.gitRepoName !== undefined)
+      record.info.gitRepoName = state.gitRepoName;
+    if (state.gitWorktree !== undefined)
+      record.info.gitWorktree = state.gitWorktree;
     if (state.model !== undefined) record.info.model = state.model;
     if (state.thinkingLevel !== undefined) {
       record.info.thinkingLevel =
         state.thinkingLevel === null ? undefined : state.thinkingLevel;
     }
-
-    this.onChange?.("updated", id, record.info);
   }
 
   /** 获取实例 WebSocket */

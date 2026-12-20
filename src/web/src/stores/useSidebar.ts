@@ -2,25 +2,27 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 interface SidebarState {
-  collapsedEdges: Record<string, boolean>;
-  toggleEdge: (edgeId: string) => void;
+  collapsedWorkspaces: Record<string, boolean>;
+  toggleWorkspace: (groupKey: string) => void;
 }
 
 export const useSidebar = create<SidebarState>()(
   persist(
     (set) => ({
-      collapsedEdges: {},
-      toggleEdge: (edgeId) =>
+      collapsedWorkspaces: {},
+      toggleWorkspace: (groupKey) =>
         set((state) => ({
-          collapsedEdges: {
-            ...state.collapsedEdges,
-            [edgeId]: !state.collapsedEdges[edgeId],
+          collapsedWorkspaces: {
+            ...state.collapsedWorkspaces,
+            [groupKey]: !state.collapsedWorkspaces[groupKey],
           },
         })),
     }),
     {
       name: "paimon:sidebar",
-      partialize: (state) => ({ collapsedEdges: state.collapsedEdges }),
+      partialize: (state) => ({
+        collapsedWorkspaces: state.collapsedWorkspaces,
+      }),
     },
   ),
 );
